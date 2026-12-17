@@ -285,6 +285,8 @@ async function callAI(extraInstruction) {
   if (!res.ok) {
     let detail = "";
     try { detail = (await res.text()).slice(0, 200); } catch (e) {}
+    if (res.status === 429) throw new Error("现在用的人有点多，AI 忙不过来。等半分钟再点“重新生成”试试。");
+    if (res.status === 504) throw new Error("AI 这次回得太慢了，点“重新生成”再试一次。");
     throw new Error(`AI 接口返回错误（${res.status}）。${res.status === 401 ? "密钥可能不对。" : ""}${detail}`);
   }
   const data = await res.json();
@@ -350,6 +352,10 @@ async function generate(mode) {
     $("errorBox").textContent = /Failed to fetch|NetworkError|Load failed/i.test(msg)
       ? "连不上 AI 接口。可能是网络问题，或者这个接口不允许从网页直接调用（需要一个转发服务）。"
       : msg;
+    const retry = document.createElement("button");
+    retry.className = "btn btn-ghost"; retry.style.cssText = "display:block;margin-top:10px;width:100%";
+    retry.textContent = "再试一次"; retry.onclick = () => generate(mode === "perspective" ? "perspective" : "regen");
+    $("errorBox").appendChild(retry);
     $("errorBox").classList.remove("hidden");
     if (state.readings.length) $("resultBody").classList.remove("hidden");
   } finally {
