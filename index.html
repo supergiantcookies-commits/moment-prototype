@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f6f1ea">
 <title>Moment · 陪你看看这一刻</title>
-<meta name="claude:search" content="一个手机网页原型：上传一张照片，AI 给出几段不同视角的情绪解读，可以换视角、重新生成、修改文字，并保存成图文卡片或留在本机的私密记录里。界面为暖米色的中文移动端应用样式。">
+<meta name="claude:search" content="一个手机网页原型：上传一张照片，AI 给出一段情绪解读，可以换个视角、修改文字、点爱心，并保存成图文卡片或留在本机的私密记录里。界面为暖米色的中文移动端应用样式。">
 <style>
   :root {
     --bg: #f6f1ea;
@@ -129,10 +129,7 @@
       <div class="mood" id="mood"></div>
       <div class="readings" id="readings"></div>
       <div class="actions">
-        <div class="row">
-          <button class="btn btn-ghost" id="btnPerspective">换个视角</button>
-          <button class="btn btn-ghost" id="btnRegen">重新生成</button>
-        </div>
+        <button class="btn btn-ghost" id="btnPerspective">换个视角</button>
         <button class="btn btn-primary" id="btnCard">存成卡片</button>
         <div class="row">
           <button class="btn btn-ghost" id="btnKeep">只留给自己</button>
@@ -302,8 +299,8 @@ async function callAI(extraInstruction) {
   if (!res.ok) {
     let detail = "";
     try { detail = (await res.text()).slice(0, 200); } catch (e) {}
-    if (res.status === 429) throw new Error("现在用的人有点多，AI 忙不过来。等半分钟再点“重新生成”试试。");
-    if (res.status === 504) throw new Error("AI 这次回得太慢了，点“重新生成”再试一次。");
+    if (res.status === 429) throw new Error("现在用的人有点多，AI 忙不过来。等半分钟再点“再试一次”。");
+    if (res.status === 504) throw new Error("AI 这次回得太慢了，点“再试一次”。");
     throw new Error(`AI 接口返回错误（${res.status}）。${res.status === 401 ? "密钥可能不对。" : ""}${detail}`);
   }
   const data = await res.json();
@@ -313,11 +310,11 @@ async function callAI(extraInstruction) {
 
 function parseResult(text) {
   const m = text.match(/\{[\s\S]*\}/);
-  if (!m) throw new Error("AI 这次没有按格式回答，点“重新生成”再试一次。");
+  if (!m) throw new Error("AI 这次没有按格式回答，点“再试一次”。");
   const obj = JSON.parse(m[0]);
   const list = obj.readings || (obj.text ? [obj] : []);
   const readings = list.filter(r => r && r.text).slice(0, 1).map(r => ({ tag: String(r.tag || "另一种看法").slice(0, 8), text: String(r.text).trim() }));
-  if (!readings.length) throw new Error("AI 这次没有给出解读，点“重新生成”再试一次。");
+  if (!readings.length) throw new Error("AI 这次没有给出解读，点“再试一次”。");
   return { mood: String(obj.mood || "").slice(0, 10), readings };
 }
 
@@ -595,7 +592,6 @@ $("fileInput").onchange = async e => {
   } catch (err) { toast(err.message || "照片读取失败"); }
 };
 $("btnPerspective").onclick = () => { track("perspective"); generate("perspective"); };
-$("btnRegen").onclick = () => { track("regen"); generate("regen"); };
 $("btnCard").onclick = openCard;
 $("btnKeep").onclick = keepForMe;
 $("btnJournal").onclick = () => { renderJournal(); renderLikesSummary(); show("viewJournal"); };
