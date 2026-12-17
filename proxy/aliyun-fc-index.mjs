@@ -1,17 +1,23 @@
 // Moment 中转函数（阿里云函数计算 FC 3.0，Node.js 20 内置运行时，HTTP 触发器）
-// 作用：网页 → 这个函数 → 智谱。密钥放在函数的环境变量 ZHIPU_API_KEY 里，不会出现在网页中。
+// 作用：网页 → 这个函数 → 千问 / 智谱。密钥放在函数的环境变量里，不会出现在网页中。
 const ALLOWED_ORIGINS = [
   "https://supergiantcookies-commits.github.io",
 ];
-const ZHIPU_URL = "https://open.bigmodel.cn/api/paas/v4/chat/completions";
-// 先试免费模型；免费的忙（429）就换便宜的付费模型 glm-4.6v-flashx（每次约 0.002 元）。
-// 付费的损失上限 = 智谱账户里充的钱，所以只充少量即可。
-const MODELS = ["glm-4.6v-flash", "glm-4.6v-flashx", "glm-4.6v-flashx"];
+// 按顺序尝试，某一家忙（429）或出错就换下一家。没填对应密钥的会自动跳过。
+// - 千问 qwen3.5-flash：阿里云百炼，环境变量 DASHSCOPE_API_KEY
+// - 智谱 glm-4.6v-flash（免费）/ glm-4.6v-flashx（付费，很便宜）：环境变量 ZHIPU_API_KEY
+const PROVIDERS = [
+  { name: "qwen3.5-flash", url: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+    keyEnv: "DASHSCOPE_API_KEY", extra: { enable_thinking: false } },
+  { name: "glm-4.6v-flash", url: "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+    keyEnv: "ZHIPU_API_KEY", extra: { thinking: { type: "disabled" } } },
+  { name: "glm-4.6v-flashx", url: "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+    keyEnv: "ZHIPU_API_KEY", extra: { thinking: { type: "disabled" } } },
+];
 const DEADLINE_MS = 50 * 1000; // 留出余量，函数超时设的是 60 秒
 // 简单防滥用：同一个 IP 每小时最多 40 次（只在函数实例内存里计数，够应付十来个人的试用）
 const PER_IP_PER_HOUR = 40;
 const hits = new Map();
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 const MAX_BODY = 4 * 1024 * 1024; // 4MB，网页已把照片压到 1280px，正常远小于这个
 
 export const handler = async (event) => {
@@ -45,26 +51,27 @@ export const handler = async (event) => {
   const started = Date.now();
   let last = { status: 502, text: '{"error":{"message":"AI 暂时不可用"}}' };
 
-  for (const model of MODELS) {
+  delete payload.thinking;
+  const available = PROVIDERS.filter(p => process.env[p.keyEnv]);
+  for (const p of available) {
     if (Date.now() - started > DEADLINE_MS) break;
-    const body = { ...payload, model, thinking: { type: "disabled" } };
+    const body = { ...payload, model: p.name, ...p.extra };
     try {
-      const r = await fetch(ZHIPU_URL, {
+      const r = await fetch(p.url, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + process.env.ZHIPU_API_KEY },
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + process.env[p.keyEnv] },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(Math.max(5000, DEADLINE_MS - (Date.now() - started))),
       });
       const text = await r.text();
-      if (r.ok) return { statusCode: 200, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "X-Moment-Model": model }, body: text };
+      if (r.ok) return { statusCode: 200, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "X-Moment-Model": p.name }, body: text };
       last = { status: r.status, text };
-      console.log(`model ${model} -> ${r.status} ${text.slice(0, 200)}`);
-      if (r.status === 401 || r.status === 400) break; // 密钥或请求问题，换模型也没用
+      console.log(`model ${p.name} -> ${r.status} ${text.slice(0, 300)}`);
     } catch (e) {
       last = { status: 504, text: '{"error":{"message":"AI 响应超时"}}' };
-      console.log(`model ${model} -> ${e.name} ${e.message}`);
+      console.log(`model ${p.name} -> ${e.name} ${e.message}`);
     }
-    await sleep(800);
   }
+  if (!available.length) last = { status: 500, text: '{"error":{"message":"中转函数没有配置任何密钥"}}' };
   return { statusCode: last.status, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" }, body: last.text };
 };
