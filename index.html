@@ -555,7 +555,7 @@ function toggleLike(r) {
   if (!r) return;
   const list = loadLikes(), k = likeKey(r), idx = list.findIndex(x => x.key === k);
   if (idx >= 0) { list.splice(idx, 1); track("unlike"); }
-  else { list.unshift({ key: k, t: Date.now(), tag: r.tag, mood: state.mood, text: r.text, pos: state.readings.indexOf(r) }); track("like"); toast("记下了，以后会多往这个方向写"); }
+  else { list.unshift({ key: k, t: Date.now(), tag: r.tag, mood: state.mood, text: r.text, pos: state.readings.indexOf(r) }); track("like"); toast("已喜欢"); }
   saveLikes(list);
 }
 function topLikedTags(n) {
