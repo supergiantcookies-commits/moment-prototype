@@ -1,0 +1,35 @@
+name: 发布到 GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 写入智谱密钥
+        env:
+          ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+        run: |
+          mkdir -p _site
+          cp index.html _site/index.html
+          if [ -n "$ZHIPU_API_KEY" ]; then
+            python3 -c "import os,sys;p='_site/index.html';s=open(p,encoding='utf-8').read();open(p,'w',encoding='utf-8').write(s.replace('__ZHIPU_API_KEY__',os.environ['ZHIPU_API_KEY']))"
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

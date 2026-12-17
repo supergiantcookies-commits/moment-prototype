@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f1ea">
+<title>Moment · 陪你看看这一刻</title>
+<meta name="claude:search" content="一个手机网页原型：上传一张照片，AI 给出几段不同视角的情绪解读，可以换视角、重新生成、修改文字，并保存成图文卡片或留在本机的私密记录里。界面为暖米色的中文移动端应用样式。">
+<style>
+  :root {
+    --bg: #f6f1ea;
+    --card: #fffdf9;
+    --ink: #2b2622;
+    --sub: #8a8077;
+    --line: #e7dfd4;
+    --accent: #c0714f;
+    --accent-soft: #f3e2d8;
+    --radius: 18px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    font-size: 16px; line-height: 1.6; }
+  body { min-height: 100vh; padding-bottom: env(safe-area-inset-bottom); }
+  .wrap { max-width: 480px; margin: 0 auto; padding: 16px 18px 40px; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 6px 0 14px; }
+  .brand { font-size: 22px; font-weight: 600; letter-spacing: 1px; }
+  .brand small { display: block; font-size: 12px; color: var(--sub); font-weight: 400; letter-spacing: 0; }
+  .icon-btn { border: none; background: transparent; color: var(--sub); font-size: 14px; padding: 8px; cursor: pointer; }
+  button { font-family: inherit; }
+  .btn { border: none; border-radius: 999px; padding: 12px 20px; font-size: 15px; cursor: pointer; }
+  .btn-primary { background: var(--ink); color: #fff; }
+  .btn-ghost { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
+  .btn:disabled { opacity: .45; }
+  .row { display: flex; gap: 10px; }
+  .row .btn { flex: 1; }
+
+  /* 首页 */
+  .hero { background: var(--card); border-radius: var(--radius); padding: 34px 22px; text-align: center; border: 1px dashed #d8ccbd; cursor: pointer; }
+  .hero .big { font-size: 40px; line-height: 1; margin-bottom: 14px; }
+  .hero h2 { font-size: 18px; margin: 0 0 6px; font-weight: 600; }
+  .hero p { color: var(--sub); margin: 0; font-size: 14px; }
+  .promise { margin: 18px 4px 0; color: var(--sub); font-size: 13px; }
+  .promise li { margin: 4px 0; }
+
+  /* 照片 */
+  .photo { width: 100%; border-radius: var(--radius); display: block; max-height: 52vh; object-fit: cover; background: #ddd; }
+  .mood { margin: 14px 2px 4px; font-size: 14px; color: var(--sub); }
+  .mood b { color: var(--accent); font-weight: 600; }
+
+  /* 解读 */
+  .readings { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+  .reading { background: var(--card); border-radius: 14px; padding: 14px 16px; border: 1.5px solid transparent; cursor: pointer; transition: border-color .15s; }
+  .reading.active { border-color: var(--accent); background: #fffaf6; }
+  .reading .tag { font-size: 12px; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 2px 10px; display: inline-block; margin-bottom: 6px; }
+  .reading .text { white-space: pre-wrap; }
+  .reading textarea { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: inherit; color: var(--ink); background: #fff; resize: vertical; min-height: 96px; }
+  .reading .edit-hint { font-size: 12px; color: var(--sub); margin-top: 6px; }
+  .actions { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }
+
+  .loading { text-align: center; color: var(--sub); padding: 26px 0; font-size: 14px; }
+  .dots::after { content: ""; animation: dots 1.4s steps(4) infinite; }
+  @keyframes dots { 0% { content: ""; } 25% { content: "·"; } 50% { content: "··"; } 75% { content: "···"; } }
+  .error { background: #fbeaea; color: #9b3b3b; border-radius: 12px; padding: 12px 14px; font-size: 14px; margin-top: 12px; }
+  .demo-badge { font-size: 13px; color: #8a5a1f; background: #fbf0dc; border-radius: 10px; padding: 8px 12px; margin-top: 12px; }
+
+  /* 弹层 */
+  .sheet-mask { position: fixed; inset: 0; background: rgba(30,25,20,.45); display: none; align-items: flex-end; justify-content: center; z-index: 10; }
+  .sheet-mask.show { display: flex; }
+  .sheet { background: var(--bg); width: 100%; max-width: 480px; border-radius: 22px 22px 0 0; padding: 20px 18px calc(24px + env(safe-area-inset-bottom)); max-height: 92vh; overflow-y: auto; }
+  .sheet h3 { margin: 0 0 12px; font-size: 17px; }
+  .sheet img.preview { width: 100%; border-radius: 12px; display: block; box-shadow: 0 6px 24px rgba(0,0,0,.12); -webkit-touch-callout: default; }
+  .sheet .hint { text-align: center; color: var(--sub); font-size: 13px; margin: 10px 0 14px; }
+  label.f { display: block; font-size: 13px; color: var(--sub); margin: 10px 0 4px; }
+  input.f { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: inherit; font-size: 14px; background: #fff; }
+  .small { font-size: 12px; color: var(--sub); }
+
+  /* 我的时刻 */
+  .journal { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .journal .item { background: var(--card); border-radius: 12px; overflow: hidden; cursor: pointer; }
+  .journal .item img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+  .journal .item div { padding: 8px 10px; font-size: 12px; color: var(--sub); }
+  .journal .item p { margin: 0; color: var(--ink); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .empty { color: var(--sub); text-align: center; padding: 30px 0; font-size: 14px; }
+  .hidden { display: none !important; }
+  .toast { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); background: rgba(40,34,30,.92); color: #fff; padding: 10px 18px; border-radius: 999px; font-size: 14px; z-index: 20; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">Moment<small>不替你发，只陪你看</small></div>
+    <div>
+      <button class="icon-btn" id="btnJournal">我的时刻</button>
+      <button class="icon-btn" id="btnSettings" aria-label="设置">⚙︎</button>
+    </div>
+  </header>
+
+  <!-- 首页：上传 -->
+  <section id="viewHome">
+    <div class="hero" id="pickPhoto">
+      <div class="big">◐</div>
+      <h2>选一张照片</h2>
+      <p>不用写什么，我来陪你看看这一刻</p>
+    </div>
+    <ul class="promise">
+      <li>照片只用来生成这一次的解读，不会公开，也不会替你发到任何地方。</li>
+      <li>喜欢的话，可以存成卡片放进相册，或者发给想分享的人。</li>
+    </ul>
+  </section>
+
+  <!-- 结果页 -->
+  <section id="viewResult" class="hidden">
+    <img class="photo" id="photo" alt="你的照片">
+    <div id="loading" class="loading">正在看这张照片<span class="dots"></span></div>
+    <div id="errorBox" class="error hidden"></div>
+    <div id="resultBody" class="hidden">
+      <div class="demo-badge hidden" id="demoBadge">演示模式：AI 还没接上，下面是随机的示例文字，和你的照片无关。</div>
+      <div class="mood" id="mood"></div>
+      <div class="readings" id="readings"></div>
+      <div class="actions">
+        <div class="row">
+          <button class="btn btn-ghost" id="btnPerspective">换个视角</button>
+          <button class="btn btn-ghost" id="btnRegen">重新生成</button>
+        </div>
+        <button class="btn btn-primary" id="btnCard">存成卡片</button>
+        <div class="row">
+          <button class="btn btn-ghost" id="btnKeep">只留给自己</button>
+          <button class="btn btn-ghost" id="btnNew">换一张照片</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 我的时刻 -->
+  <section id="viewJournal" class="hidden">
+    <h3 style="margin:4px 0 12px;font-size:17px;">我的时刻 <span class="small" style="font-weight:400">只保存在这台手机的浏览器里</span></h3>
+    <div class="journal" id="journalList"></div>
+    <div class="empty hidden" id="journalEmpty">还没有留下的时刻。<br>看完一张照片后点“只留给自己”就会出现在这里。</div>
+    <div style="margin-top:16px"><button class="btn btn-ghost" style="width:100%" id="btnBackHome">返回</button></div>
+  </section>
+
+  <input type="file" accept="image/*" id="fileInput" class="hidden">
+</div>
+
+<!-- 卡片预览 -->
+<div class="sheet-mask" id="cardSheet">
+  <div class="sheet">
+    <h3>你的卡片</h3>
+    <img class="preview" id="cardPreview" alt="图文卡片">
+    <div class="hint" id="cardHint">长按图片，保存到相册或发送给朋友</div>
+    <div class="row">
+      <button class="btn btn-ghost" id="btnCardClose">关闭</button>
+      <button class="btn btn-primary" id="btnCardDownload">下载图片</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn btn-ghost hidden" id="btnCardShare">分享给朋友</button>
+    </div>
+  </div>
+</div>
+
+<!-- 设置 -->
+<div class="sheet-mask" id="settingsSheet">
+  <div class="sheet">
+    <h3>AI 设置</h3>
+    <p class="small">密钥只保存在这台设备的浏览器里。不填就用演示模式。支持任何兼容 OpenAI 格式、能看图的模型接口。</p>
+    <label class="f">接口地址</label>
+    <input class="f" id="cfgEndpoint" placeholder="https://open.bigmodel.cn/api/paas/v4/chat/completions">
+    <label class="f">模型名</label>
+    <input class="f" id="cfgModel" placeholder="glm-4.6v-flash">
+    <label class="f">API 密钥</label>
+    <input class="f" id="cfgKey" type="password" placeholder="不填则使用演示模式" autocomplete="off">
+    <div class="row" style="margin-top:16px">
+      <button class="btn btn-ghost" id="btnCfgClose">取消</button>
+      <button class="btn btn-primary" id="btnCfgSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ========== 配置 ==========
+ * 部署给朋友试用时，可以把接口地址填成你自己的转发服务（推荐，密钥不暴露在网页里），
+ * 或直接在这里填好默认值。用户在“设置”里填的值优先。
+ */
+const DEFAULT_CONFIG = {
+  endpoint: "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+  model: "glm-4.6v-flash",
+  apiKey: "__ZHIPU_API_KEY__" // 部署时自动替换；未替换或留空 = 演示模式
+};
+const PROXY_NO_KEY = false; // 若 endpoint 指向你自己的转发服务（密钥放在服务端），改成 true
+
+/* ========== 状态 ========== */
+const $ = id => document.getElementById(id);
+const state = {
+  imageDataUrl: null,   // 压缩后的照片
+  mood: "",
+  readings: [],         // [{tag, text}]
+  selected: 0,
+  editing: false,
+  history: [],          // 已经出现过的视角，用于“换个视角”
+  demo: false,
+  busy: false
+};
+
+function getConfig() {
+  const saved = JSON.parse(localStorage.getItem("moment_cfg") || "{}");
+  return {
+    endpoint: saved.endpoint || DEFAULT_CONFIG.endpoint,
+    model: saved.model || DEFAULT_CONFIG.model,
+    apiKey: saved.apiKey || (DEFAULT_CONFIG.apiKey.startsWith("__") ? "" : DEFAULT_CONFIG.apiKey)
+  };
+}
+function isDemo() { const c = getConfig(); return !c.apiKey && !PROXY_NO_KEY; }
+
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 1800);
+}
+function show(view) {
+  ["viewHome", "viewResult", "viewJournal"].forEach(v => $(v).classList.toggle("hidden", v !== view));
+  window.scrollTo(0, 0);
+}
+
+/* ========== 照片处理 ========== */
+function loadAndCompress(file, maxSide = 1280, quality = 0.85) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("这张照片打不开，换一张试试"));
+      img.onload = () => {
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+        const c = document.createElement("canvas"); c.width = w; c.height = h;
+        c.getContext("2d").drawImage(img, 0, 0, w, h);
+        resolve(c.toDataURL("image/jpeg", quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/* ========== AI ========== */
+const SYSTEM_PROMPT = `你是 Moment，一个安静、温和的陪伴者。用户给你一张自己拍的照片，没有附任何文字。
+你的任务不是帮用户写朋友圈文案，而是像一个懂他的朋友一样，陪他看看这张照片里的情绪和此刻。
+
+要求：
+1. 先用 2 到 4 个字概括这张照片给人的整体情绪（mood），例如“松弛”“有点想念”“安静的满足”。
+2. 给出 3 段不同视角的解读，每段 40 到 90 个汉字，用第二人称“你”来写，语气真诚、具体、不说教、不鸡汤。
+3. 每段要抓住照片里真实可见的细节（光线、颜色、构图、物件、天气、人物姿态等），从细节读到情绪。
+4. 每段配一个 2 到 6 个字的视角标签（tag），例如“此刻的心情”“藏在细节里”“写给以后的你”“如果它会说话”。
+5. 不要猜测具体身份隐私，不要做心理诊断，不要出现 emoji 和话题标签（#），不要写成广告或营销口吻。
+6. 只输出 JSON，不要输出任何其他内容。格式：
+{"mood":"...","readings":[{"tag":"...","text":"..."},{"tag":"...","text":"..."},{"tag":"...","text":"..."}]}`;
+
+async function callAI(extraInstruction) {
+  const cfg = getConfig();
+  const headers = { "Content-Type": "application/json" };
+  if (cfg.apiKey) headers["Authorization"] = "Bearer " + cfg.apiKey;
+  const body = {
+    model: cfg.model,
+    temperature: 0.9,
+    messages: [
+      { role: "system", content: SYSTEM_PROMPT },
+      { role: "user", content: [
+        { type: "image_url", image_url: { url: state.imageDataUrl } },
+        { type: "text", text: "这是我刚选的一张照片。" + (extraInstruction || "") }
+      ]}
+    ]
+  };
+  // 智谱的视觉模型默认可能会先“思考”，关掉以加快速度
+  if (/bigmodel\.cn/.test(cfg.endpoint)) body.thinking = { type: "disabled" };
+
+  const res = await fetch(cfg.endpoint, { method: "POST", headers, body: JSON.stringify(body) });
+  if (!res.ok) {
+    let detail = "";
+    try { detail = (await res.text()).slice(0, 200); } catch (e) {}
+    throw new Error(`AI 接口返回错误（${res.status}）。${res.status === 401 ? "密钥可能不对。" : ""}${detail}`);
+  }
+  const data = await res.json();
+  const content = data?.choices?.[0]?.message?.content || "";
+  return parseResult(typeof content === "string" ? content : JSON.stringify(content));
+}
+
+function parseResult(text) {
+  const m = text.match(/\{[\s\S]*\}/);
+  if (!m) throw new Error("AI 这次没有按格式回答，点“重新生成”再试一次。");
+  const obj = JSON.parse(m[0]);
+  const readings = (obj.readings || []).filter(r => r && r.text).map(r => ({ tag: String(r.tag || "另一种看法").slice(0, 8), text: String(r.text).trim() }));
+  if (!readings.length) throw new Error("AI 这次没有给出解读，点“重新生成”再试一次。");
+  return { mood: String(obj.mood || "").slice(0, 10), readings };
+}
+
+/* 演示模式的示例解读 */
+const DEMO_POOL = {
+  moods: ["安静的满足", "有点想念", "松弛", "温柔的疲惫", "小小的雀跃"],
+  readings: [
+    { tag: "此刻的心情", text: "你按下快门的那一秒，大概并没有想好要说什么。只是觉得这一刻值得被留下来，光刚好，心也刚好慢了一点。" },
+    { tag: "藏在细节里", text: "画面边角那一点不太整齐的地方，反而让人相信这是真实的生活。你没有摆拍，你只是在认真地过日子。" },
+    { tag: "写给以后的你", text: "很久以后再翻到这张，你可能会忘了那天发生过什么，但会记得那时的自己，是愿意停下来看看身边的。" },
+    { tag: "如果它会说话", text: "这张照片好像在小声说：今天没有什么大事，但也不算白过。被你看见，就已经很好了。" },
+    { tag: "换一种心情看", text: "如果把它当成一部电影的某一帧，这大概是主角终于松了口气的那一幕。后面的故事，还可以慢慢来。" },
+    { tag: "没说出口的", text: "也许你心里还有一句话没说出来。没关系，不是所有心情都需要被解释，有时候拍下来就够了。" }
+  ]
+};
+function demoResult(excludeTags = []) {
+  const pool = DEMO_POOL.readings.filter(r => !excludeTags.includes(r.tag));
+  const src = pool.length >= 3 ? pool : DEMO_POOL.readings;
+  const shuffled = [...src].sort(() => Math.random() - 0.5).slice(0, 3);
+  return new Promise(r => setTimeout(() => r({
+    mood: DEMO_POOL.moods[Math.floor(Math.random() * DEMO_POOL.moods.length)],
+    readings: shuffled.map(x => ({ ...x }))
+  }), 900));
+}
+
+async function generate(mode) {
+  if (state.busy || !state.imageDataUrl) return;
+  state.busy = true; state.editing = false;
+  $("loading").classList.remove("hidden");
+  $("errorBox").classList.add("hidden");
+  $("resultBody").classList.add("hidden");
+  $("loading").innerHTML = (mode === "perspective" ? "换个角度再看看" : "正在看这张照片") + '<span class="dots"></span>';
+  try {
+    let result;
+    state.demo = isDemo();
+    if (mode === "perspective") {
+      const used = state.history.slice(-9);
+      const extra = `之前已经从这些视角解读过：${used.join("、")}。请换完全不同的视角，给出新的 3 段解读，不要重复之前的意思。`;
+      result = state.demo ? await demoResult(used) : await callAI(extra);
+    } else {
+      result = state.demo ? await demoResult() : await callAI(mode === "regen" ? "请重新给出 3 段新的解读。" : "");
+    }
+    state.mood = result.mood;
+    state.readings = result.readings;
+    state.selected = 0;
+    state.history.push(...result.readings.map(r => r.tag));
+    render();
+  } catch (e) {
+    const msg = (e && e.message) || String(e);
+    $("errorBox").textContent = /Failed to fetch|NetworkError|Load failed/i.test(msg)
+      ? "连不上 AI 接口。可能是网络问题，或者这个接口不允许从网页直接调用（需要一个转发服务）。"
+      : msg;
+    $("errorBox").classList.remove("hidden");
+    if (state.readings.length) $("resultBody").classList.remove("hidden");
+  } finally {
+    state.busy = false;
+    $("loading").classList.add("hidden");
+  }
+}
+
+/* ========== 渲染 ========== */
+function render() {
+  $("resultBody").classList.remove("hidden");
+  $("demoBadge").classList.toggle("hidden", !state.demo);
+  $("mood").innerHTML = state.mood ? `这张照片的感觉：<b>${escapeHtml(state.mood)}</b>` : "";
+  const box = $("readings"); box.innerHTML = "";
+  state.readings.forEach((r, i) => {
+    const el = document.createElement("div");
+    el.className = "reading" + (i === state.selected ? " active" : "");
+    const tag = `<span class="tag">${escapeHtml(r.tag)}</span>`;
+    if (i === state.selected && state.editing) {
+      el.innerHTML = tag + `<textarea id="editArea">${escapeHtml(r.text)}</textarea><div class="edit-hint">改成你自己的话，改完点别处即可</div>`;
+    } else {
+      el.innerHTML = tag + `<div class="text">${escapeHtml(r.text)}</div>` +
+        (i === state.selected ? `<div class="edit-hint">已选中 · 再点一下可以修改文字</div>` : "");
+    }
+    el.addEventListener("click", ev => {
+      if (ev.target.tagName === "TEXTAREA") return;
+      if (state.selected === i) { state.editing = true; }
+      else { commitEdit(); state.selected = i; state.editing = false; }
+      render();
+      const ta = $("editArea"); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+    });
+    box.appendChild(el);
+  });
+  const ta = $("editArea");
+  if (ta) {
+    ta.addEventListener("input", () => { state.readings[state.selected].text = ta.value; });
+    ta.addEventListener("blur", () => { setTimeout(() => { if (state.editing && document.activeElement !== ta) { state.editing = false; render(); } }, 150); });
+  }
+}
+function commitEdit() {
+  const ta = $("editArea");
+  if (ta && state.readings[state.selected]) state.readings[state.selected].text = ta.value;
+}
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+/* ========== 图文卡片 ========== */
+function wrapLines(ctx, text, maxWidth) {
+  const lines = [];
+  text.split("\n").forEach(par => {
+    let line = "";
+    for (const ch of par) {
+      const test = line + ch;
+      if (ctx.measureText(test).width > maxWidth && line) {
+        // 避免标点出现在行首
+        if (/[，。！？、；：”’）》,.!?;:)]/.test(ch)) { lines.push(test); line = ""; continue; }
+        lines.push(line); line = ch;
+      } else line = test;
+    }
+    lines.push(line);
+  });
+  return lines;
+}
+function makeCard() {
+  return new Promise(resolve => {
+    const r = state.readings[state.selected];
+    const img = new Image();
+    img.onload = () => {
+      const W = 1080, pad = 72;
+      const font = '-apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
+      const photoW = W - pad * 2;
+      const photoH = Math.min(Math.round(photoW * img.height / img.width), Math.round(photoW * 1.25));
+      const measure = document.createElement("canvas").getContext("2d");
+      measure.font = `44px ${font}`;
+      const lines = wrapLines(measure, r.text, photoW);
+      const lineH = 76;
+      const H = pad + photoH + 64 + 50 + 30 + lines.length * lineH + 60 + 60 + pad;
+
+      const c = document.createElement("canvas"); c.width = W; c.height = H;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#fffdf9"; ctx.fillRect(0, 0, W, H);
+
+      // 照片（居中裁切）
+      const sr = photoW / photoH, ir = img.width / img.height;
+      let sx = 0, sy = 0, sw = img.width, sh = img.height;
+      if (ir > sr) { sw = img.height * sr; sx = (img.width - sw) / 2; } else { sh = img.width / sr; sy = (img.height - sh) / 2; }
+      ctx.save();
+      roundRect(ctx, pad, pad, photoW, photoH, 28); ctx.clip();
+      ctx.drawImage(img, sx, sy, sw, sh, pad, pad, photoW, photoH);
+      ctx.restore();
+
+      let y = pad + photoH + 64;
+      // 标签
+      ctx.font = `30px ${font}`;
+      const tag = r.tag + (state.mood ? "  ·  " + state.mood : "");
+      const tw = ctx.measureText(tag).width + 40;
+      ctx.fillStyle = "#f3e2d8"; roundRect(ctx, pad, y - 6, tw, 50, 25); ctx.fill();
+      ctx.fillStyle = "#c0714f"; ctx.textBaseline = "middle"; ctx.fillText(tag, pad + 20, y + 19);
+      y += 50 + 30;
+      // 正文
+      ctx.fillStyle = "#2b2622"; ctx.font = `44px ${font}`; ctx.textBaseline = "top";
+      lines.forEach(l => { ctx.fillText(l, pad, y + 14); y += lineH; });
+      y += 60;
+      // 底部
+      ctx.fillStyle = "#e7dfd4"; ctx.fillRect(pad, y, photoW, 2);
+      ctx.fillStyle = "#8a8077"; ctx.font = `28px ${font}`; ctx.textBaseline = "top";
+      const d = new Date();
+      ctx.fillText(`${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`, pad, y + 24);
+      ctx.textAlign = "right"; ctx.fillText("Moment · 陪你看看这一刻", W - pad, y + 24);
+      resolve(c);
+    };
+    img.src = state.imageDataUrl;
+  });
+}
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+let currentCardBlob = null;
+async function openCard() {
+  commitEdit(); state.editing = false; render();
+  const canvas = await makeCard();
+  const url = canvas.toDataURL("image/jpeg", 0.92);
+  $("cardPreview").src = url;
+  canvas.toBlob(b => { currentCardBlob = b; }, "image/jpeg", 0.92);
+  const inWeChat = /MicroMessenger/i.test(navigator.userAgent);
+  $("cardHint").textContent = inWeChat ? "在微信里请长按图片，选择“保存图片”或“发送给朋友”" : "长按图片可以保存到相册，或点下方按钮";
+  $("btnCardDownload").classList.toggle("hidden", inWeChat);
+  $("btnCardShare").classList.toggle("hidden", !(navigator.canShare && !inWeChat));
+  $("cardSheet").classList.add("show");
+  track("card_open");
+}
+
+/* ========== 我的时刻（本地私密记录） ========== */
+function loadJournal() { try { return JSON.parse(localStorage.getItem("moment_journal") || "[]"); } catch (e) { return []; } }
+async function keepForMe() {
+  commitEdit(); state.editing = false; render();
+  const r = state.readings[state.selected]; if (!r) return;
+  // 存一张小缩略图，避免撑爆浏览器存储
+  const thumb = await new Promise(res => {
+    const img = new Image();
+    img.onload = () => { const s = Math.min(1, 480 / Math.max(img.width, img.height)); const c = document.createElement("canvas");
+      c.width = img.width * s; c.height = img.height * s; c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.75)); };
+    img.src = state.imageDataUrl;
+  });
+  const list = loadJournal();
+  list.unshift({ t: Date.now(), img: thumb, tag: r.tag, mood: state.mood, text: r.text });
+  try { localStorage.setItem("moment_journal", JSON.stringify(list.slice(0, 60))); toast("已经留在“我的时刻”里"); }
+  catch (e) { toast("手机存储满了，先存成卡片吧"); }
+  track("keep");
+}
+function renderJournal() {
+  const list = loadJournal(); const box = $("journalList"); box.innerHTML = "";
+  $("journalEmpty").classList.toggle("hidden", list.length > 0);
+  list.forEach(item => {
+    const d = new Date(item.t);
+    const el = document.createElement("div"); el.className = "item";
+    el.innerHTML = `<img src="${item.img}" alt=""><div>${d.getMonth() + 1}月${d.getDate()}日 · ${escapeHtml(item.mood || item.tag)}<p>${escapeHtml(item.text)}</p></div>`;
+    el.addEventListener("click", () => {
+      state.imageDataUrl = item.img; state.mood = item.mood; state.readings = [{ tag: item.tag, text: item.text }];
+      state.selected = 0; state.history = [item.tag]; state.demo = false;
+      $("photo").src = item.img; show("viewResult"); $("loading").classList.add("hidden"); $("errorBox").classList.add("hidden"); render();
+    });
+    box.appendChild(el);
+  });
+}
+
+/* ========== 简单的使用记录（只存在本机，方便试用后问朋友） ========== */
+function track(ev) {
+  const s = JSON.parse(localStorage.getItem("moment_stats") || "{}");
+  s[ev] = (s[ev] || 0) + 1; localStorage.setItem("moment_stats", JSON.stringify(s));
+}
+
+/* ========== 事件 ========== */
+$("pickPhoto").onclick = () => $("fileInput").click();
+$("btnNew").onclick = () => $("fileInput").click();
+$("fileInput").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  try {
+    state.imageDataUrl = await loadAndCompress(f);
+    state.readings = []; state.history = []; state.mood = "";
+    $("photo").src = state.imageDataUrl; show("viewResult");
+    track("photo");
+    generate("first");
+  } catch (err) { toast(err.message || "照片读取失败"); }
+};
+$("btnPerspective").onclick = () => { track("perspective"); generate("perspective"); };
+$("btnRegen").onclick = () => { track("regen"); generate("regen"); };
+$("btnCard").onclick = openCard;
+$("btnKeep").onclick = keepForMe;
+$("btnJournal").onclick = () => { renderJournal(); show("viewJournal"); };
+$("btnBackHome").onclick = () => show(state.imageDataUrl && state.readings.length ? "viewResult" : "viewHome");
+$("btnCardClose").onclick = () => $("cardSheet").classList.remove("show");
+$("btnCardDownload").onclick = () => {
+  const a = document.createElement("a"); a.href = $("cardPreview").src; a.download = `moment-${Date.now()}.jpg`;
+  document.body.appendChild(a); a.click(); a.remove(); track("card_download");
+};
+$("btnCardShare").onclick = async () => {
+  if (!currentCardBlob) return;
+  const file = new File([currentCardBlob], "moment.jpg", { type: "image/jpeg" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); track("card_share"); } catch (e) {}
+  } else toast("这个浏览器不支持直接分享，长按图片保存吧");
+};
+$("cardSheet").onclick = e => { if (e.target.id === "cardSheet") $("cardSheet").classList.remove("show"); };
+
+$("btnSettings").onclick = () => {
+  const saved = JSON.parse(localStorage.getItem("moment_cfg") || "{}");
+  $("cfgEndpoint").value = saved.endpoint || ""; $("cfgModel").value = saved.model || ""; $("cfgKey").value = saved.apiKey || "";
+  $("settingsSheet").classList.add("show");
+};
+$("btnCfgClose").onclick = () => $("settingsSheet").classList.remove("show");
+$("btnCfgSave").onclick = () => {
+  localStorage.setItem("moment_cfg", JSON.stringify({
+    endpoint: $("cfgEndpoint").value.trim(), model: $("cfgModel").value.trim(), apiKey: $("cfgKey").value.trim()
+  }));
+  $("settingsSheet").classList.remove("show");
+  toast(isDemo() ? "已保存，当前是演示模式" : "已保存，之后会用 AI 真正读照片");
+};
+$("settingsSheet").onclick = e => { if (e.target.id === "settingsSheet") $("settingsSheet").classList.remove("show"); };
+</script>
+</body>
+</html>
