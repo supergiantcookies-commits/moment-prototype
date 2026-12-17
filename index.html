@@ -72,7 +72,7 @@
   .loading { text-align: center; color: var(--sub); padding: 26px 0; font-size: 14px; }
   .dots::after { content: ""; animation: dots 1.4s steps(4) infinite; }
   @keyframes dots { 0% { content: ""; } 25% { content: "·"; } 50% { content: "··"; } 75% { content: "···"; } }
-  .error { background: #fbeaea; color: #9b3b3b; border-radius: 12px; padding: 12px 14px; font-size: 14px; margin-top: 12px; }
+  .error { white-space: pre-line; background: #fbeaea; color: #9b3b3b; border-radius: 12px; padding: 12px 14px; font-size: 14px; margin-top: 12px; }
   .demo-badge { font-size: 13px; color: #8a5a1f; background: #fbf0dc; border-radius: 10px; padding: 8px 12px; margin-top: 12px; }
 
   /* 弹层 */
@@ -302,10 +302,11 @@ async function callAI(extraInstruction) {
     let detail = "";
     try { detail = await res.text(); } catch (e) {}
     let err = {}; try { err = JSON.parse(detail).error || {}; } catch (e) {}
+    const diag = err.attempts ? "\n（详情：" + err.attempts.map(a => a.model + " " + a.status + (a.code ? "/" + a.code : "")).join("，") + "）" : "";
     if (err.type === "content_filtered") throw new Error("这张照片 AI 没法解读，可能是画面内容被平台审核拦下了。换一张试试吧。");
-    if (err.type === "rate_limited") throw new Error("这一小时用得有点多了，休息一会儿再来。");
-    if (err.type === "quota") throw new Error("AI 的额度用完了，需要管理员处理一下。");
-    if (res.status === 429 || err.type === "busy") throw new Error("现在用的人有点多，AI 忙不过来。等半分钟再点“再试一次”。");
+    if (err.type === "rate_limited") throw new Error("这一小时用得有点多了，休息一会儿再来。" + diag);
+    if (err.type === "quota") throw new Error("AI 的额度用完了，需要管理员处理一下。" + diag);
+    if (res.status === 429 || err.type === "busy") throw new Error("现在用的人有点多，AI 忙不过来。等半分钟再点“再试一次”。" + diag);
     if (res.status === 504) throw new Error("AI 这次回得太慢了，点“再试一次”。");
     throw new Error(`AI 暂时出了点问题（${res.status}${err.attempts ? "：" + err.attempts.map(a => a.model + " " + a.status + (a.code ? "/" + a.code : "")).join("，") : ""}）。点“再试一次”。`);
   }
