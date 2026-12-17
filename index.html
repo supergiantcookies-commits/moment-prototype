@@ -300,10 +300,14 @@ async function callAI(extraInstruction) {
   const res = await fetch(cfg.endpoint, { method: "POST", headers, body: JSON.stringify(body) });
   if (!res.ok) {
     let detail = "";
-    try { detail = (await res.text()).slice(0, 200); } catch (e) {}
-    if (res.status === 429) throw new Error("现在用的人有点多，AI 忙不过来。等半分钟再点“再试一次”。");
+    try { detail = await res.text(); } catch (e) {}
+    let err = {}; try { err = JSON.parse(detail).error || {}; } catch (e) {}
+    if (err.type === "content_filtered") throw new Error("这张照片 AI 没法解读，可能是画面内容被平台审核拦下了。换一张试试吧。");
+    if (err.type === "rate_limited") throw new Error("这一小时用得有点多了，休息一会儿再来。");
+    if (err.type === "quota") throw new Error("AI 的额度用完了，需要管理员处理一下。");
+    if (res.status === 429 || err.type === "busy") throw new Error("现在用的人有点多，AI 忙不过来。等半分钟再点“再试一次”。");
     if (res.status === 504) throw new Error("AI 这次回得太慢了，点“再试一次”。");
-    throw new Error(`AI 接口返回错误（${res.status}）。${res.status === 401 ? "密钥可能不对。" : ""}${detail}`);
+    throw new Error(`AI 暂时出了点问题（${res.status}${err.attempts ? "：" + err.attempts.map(a => a.model + " " + a.status + (a.code ? "/" + a.code : "")).join("，") : ""}）。点“再试一次”。`);
   }
   const data = await res.json();
   const content = data?.choices?.[0]?.message?.content || "";

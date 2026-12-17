@@ -39,7 +39,7 @@ export const handler = async (event) => {
   const ip = req.requestContext?.http?.sourceIp || headers["x-forwarded-for"] || "unknown";
   const now = Date.now();
   const recent = (hits.get(ip) || []).filter(t => now - t < 3600 * 1000);
-  if (recent.length >= PER_IP_PER_HOUR) return { statusCode: 429, headers: cors, body: '{"error":{"message":"用得太频繁了，过一会儿再试"}}' };
+  if (recent.length >= PER_IP_PER_HOUR) return { statusCode: 429, headers: cors, body: '{"error":{"type":"rate_limited","message":"用得太频繁了，过一会儿再试"}}' };
   recent.push(now); hits.set(ip, recent);
 
   const raw = req.isBase64Encoded ? Buffer.from(req.body || "", "base64").toString("utf8") : (req.body || "");
@@ -53,6 +53,7 @@ export const handler = async (event) => {
 
   delete payload.thinking;
   const available = PROVIDERS.filter(p => process.env[p.keyEnv]);
+  const attempts = [];
   for (const p of available) {
     if (Date.now() - started > DEADLINE_MS) break;
     const body = { ...payload, model: p.name, ...p.extra };
@@ -67,11 +68,33 @@ export const handler = async (event) => {
       if (r.ok) return { statusCode: 200, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "X-Moment-Model": p.name }, body: text };
       last = { status: r.status, text };
       console.log(`model ${p.name} -> ${r.status} ${text.slice(0, 300)}`);
+      const code = extractCode(text);
+      attempts.push({ model: p.name, status: r.status, code });
+      // 内容安全审核拦截：换模型大概率也一样，直接告诉网页
+      if (isContentFiltered(r.status, code, text)) {
+        return { statusCode: 422, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" },
+          body: JSON.stringify({ error: { type: "content_filtered", message: "这张照片没通过内容审核", attempts } }) };
+      }
     } catch (e) {
       last = { status: 504, text: '{"error":{"message":"AI 响应超时"}}' };
+      attempts.push({ model: p.name, status: 504, code: e.name });
       console.log(`model ${p.name} -> ${e.name} ${e.message}`);
     }
   }
-  if (!available.length) last = { status: 500, text: '{"error":{"message":"中转函数没有配置任何密钥"}}' };
-  return { statusCode: last.status, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" }, body: last.text };
+  // 所有模型都失败：判断是“忙”还是别的问题（例如余额不足、额度用完）
+  const isQuota = x => /^(1113|AllocationQuota|Arrearage)/.test(String(x.code)) || x.status === 402;
+  const busy = attempts.some(x => x.status === 429 && !isQuota(x));
+  const quota = attempts.some(x => isQuota(x) || x.status === 403);
+  const type = !available.length ? "no_key" : busy ? "busy" : quota ? "quota" : "upstream_error";
+  console.log("all failed", JSON.stringify(attempts));
+  return { statusCode: busy ? 429 : 502, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" },
+    body: JSON.stringify({ error: { type, message: last.text.slice(0, 300), attempts } }) };
 };
+
+function extractCode(text) {
+  try { const j = JSON.parse(text); return String(j.error?.code ?? j.code ?? ""); } catch { return ""; }
+}
+function isContentFiltered(status, code, text) {
+  // 千问：data_inspection_failed / DataInspectionFailed；智谱：1301（contentFilter）
+  return /data_inspection|DataInspection|^1301$/i.test(code) || /data_inspection_failed|contentFilter|敏感|不安全|inappropriate/i.test(text);
+}
