@@ -59,7 +59,9 @@
   .heart.on { color: #d9534f; }
   .heart.pop { animation: pop .3s ease; }
   @keyframes pop { 50% { transform: scale(1.35); } }
-  @media (prefers-reduced-motion: reduce) { .heart.pop { animation: none; } }
+  .burst { position: absolute; left: 50%; top: 50%; font-size: 96px; line-height: 1; color: #d9534f; pointer-events: none; transform: translate(-50%, -50%) scale(0); opacity: 0; animation: burst .75s ease-out forwards; text-shadow: 0 6px 20px rgba(217,83,79,.35); }
+  @keyframes burst { 0% { transform: translate(-50%,-50%) scale(.2); opacity: 0; } 30% { transform: translate(-50%,-50%) scale(1.25); opacity: .95; } 55% { transform: translate(-50%,-50%) scale(1); opacity: .9; } 100% { transform: translate(-50%,-60%) scale(1.5); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .heart.pop, .burst { animation: none; } }
   .likes-summary { background: var(--card); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; font-size: 14px; }
   .likes-summary .bar { height: 8px; background: var(--accent); border-radius: 4px; margin: 3px 0 8px; }
   .likes-summary .lbl { display: flex; justify-content: space-between; font-size: 13px; }
@@ -400,7 +402,12 @@ function render() {
       if (ev.target.tagName === "TEXTAREA") return;
       if (ev.target.classList.contains("heart")) {
         ev.stopPropagation(); commitEdit(); toggleLike(state.readings[i]); state.editing = false; render();
-        const h = $("readings").children[i]?.querySelector(".heart"); if (h) h.classList.add("pop");
+        const card = $("readings").children[i], h = card?.querySelector(".heart");
+        if (h) h.classList.add("pop");
+        if (card && isLiked(state.readings[i])) {
+          const b = document.createElement("span"); b.className = "burst"; b.textContent = "♥";
+          card.appendChild(b); setTimeout(() => b.remove(), 800);
+        }
         return;
       }
       if (state.selected === i || state.readings.length === 1) { state.selected = i; state.editing = true; }
@@ -555,7 +562,7 @@ function toggleLike(r) {
   if (!r) return;
   const list = loadLikes(), k = likeKey(r), idx = list.findIndex(x => x.key === k);
   if (idx >= 0) { list.splice(idx, 1); track("unlike"); }
-  else { list.unshift({ key: k, t: Date.now(), tag: r.tag, mood: state.mood, text: r.text, pos: state.readings.indexOf(r) }); track("like"); toast("已喜欢"); }
+  else { list.unshift({ key: k, t: Date.now(), tag: r.tag, mood: state.mood, text: r.text, pos: state.readings.indexOf(r) }); track("like"); }
   saveLikes(list);
 }
 function topLikedTags(n) {
