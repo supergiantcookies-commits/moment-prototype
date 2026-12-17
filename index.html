@@ -266,19 +266,19 @@ const SYSTEM_PROMPT = `你是 Moment，一个安静、温和的陪伴者。用�
 
 要求：
 1. 先用 2 到 4 个字概括这张照片给人的整体情绪（mood），例如“松弛”“有点想念”“安静的满足”。
-2. 给出 3 段不同视角的解读，每段 40 到 90 个汉字，用第二人称“你”来写，语气真诚、具体、不说教、不鸡汤。
-3. 每段要抓住照片里真实可见的细节（光线、颜色、构图、物件、天气、人物姿态等），从细节读到情绪。
-4. 每段配一个 2 到 6 个字的视角标签（tag），例如“此刻的心情”“藏在细节里”“写给以后的你”“如果它会说话”。
+2. 只写 1 段解读，60 到 110 个汉字，用第二人称“你”来写，语气真诚、具体、不说教、不鸡汤。
+3. 要抓住照片里真实可见的细节（光线、颜色、构图、物件、天气、人物姿态等），从细节读到情绪。
+4. 配一个 2 到 6 个字的视角标签（tag），说明你是从哪个角度看的，例如“此刻的心情”“藏在细节里”“写给以后的你”“如果它会说话”。
 5. 不要猜测具体身份隐私，不要做心理诊断，不要出现 emoji 和话题标签（#），不要写成广告或营销口吻。
 6. 只输出 JSON，不要输出任何其他内容。格式：
-{"mood":"...","readings":[{"tag":"...","text":"..."},{"tag":"...","text":"..."},{"tag":"...","text":"..."}]}`;
+{"mood":"...","readings":[{"tag":"...","text":"..."}]}`;
 
 function likedHint() {
   const likes = loadLikes();
   if (likes.length < 3) return "";
   const tags = topLikedTags(3).map(x => x[0]).join("、");
   const sample = likes.slice(0, 2).map(x => "“" + x.text.slice(0, 60) + "”").join("；");
-  return `（我以前比较喜欢这些视角：${tags}。我喜欢过的句子比如：${sample}。三段里可以有一段往这个方向写，但不要照抄，另外两段保持不同的视角。）`;
+  return `（我以前比较喜欢这些视角：${tags}。我喜欢过的句子比如：${sample}。可以参考这种感觉，但不要照抄。）`;
 }
 async function callAI(extraInstruction) {
   const cfg = getConfig();
@@ -315,7 +315,8 @@ function parseResult(text) {
   const m = text.match(/\{[\s\S]*\}/);
   if (!m) throw new Error("AI 这次没有按格式回答，点“重新生成”再试一次。");
   const obj = JSON.parse(m[0]);
-  const readings = (obj.readings || []).filter(r => r && r.text).map(r => ({ tag: String(r.tag || "另一种看法").slice(0, 8), text: String(r.text).trim() }));
+  const list = obj.readings || (obj.text ? [obj] : []);
+  const readings = list.filter(r => r && r.text).slice(0, 1).map(r => ({ tag: String(r.tag || "另一种看法").slice(0, 8), text: String(r.text).trim() }));
   if (!readings.length) throw new Error("AI 这次没有给出解读，点“重新生成”再试一次。");
   return { mood: String(obj.mood || "").slice(0, 10), readings };
 }
@@ -335,7 +336,7 @@ const DEMO_POOL = {
 function demoResult(excludeTags = []) {
   const pool = DEMO_POOL.readings.filter(r => !excludeTags.includes(r.tag));
   const src = pool.length >= 3 ? pool : DEMO_POOL.readings;
-  const shuffled = [...src].sort(() => Math.random() - 0.5).slice(0, 3);
+  const shuffled = [...src].sort(() => Math.random() - 0.5).slice(0, 1);
   return new Promise(r => setTimeout(() => r({
     mood: DEMO_POOL.moods[Math.floor(Math.random() * DEMO_POOL.moods.length)],
     readings: shuffled.map(x => ({ ...x }))
@@ -354,10 +355,10 @@ async function generate(mode) {
     state.demo = isDemo();
     if (mode === "perspective") {
       const used = state.history.slice(-9);
-      const extra = `之前已经从这些视角解读过：${used.join("、")}。请换完全不同的视角，给出新的 3 段解读，不要重复之前的意思。`;
+      const extra = `之前已经从这些视角解读过：${used.join("、")}。请换一个完全不同的视角重新写一段，不要重复之前的意思。`;
       result = state.demo ? await demoResult(used) : await callAI(extra);
     } else {
-      result = state.demo ? await demoResult() : await callAI(mode === "regen" ? "请重新给出 3 段新的解读。" : "");
+      result = state.demo ? await demoResult() : await callAI(mode === "regen" ? `视角可以不变（上一次是“${state.readings[0]?.tag || ""}”），但请换一种写法重新写一段。` : "");
     }
     state.mood = result.mood;
     state.readings = result.readings;
@@ -396,7 +397,7 @@ function render() {
       el.innerHTML = tag + `<textarea id="editArea">${escapeHtml(r.text)}</textarea><div class="edit-hint">改成你自己的话，改完点别处即可</div>`;
     } else {
       el.innerHTML = tag + `<div class="text">${escapeHtml(r.text)}</div>` +
-        (i === state.selected ? `<div class="edit-hint">已选中 · 再点一下可以修改文字</div>` : "");
+        `<div class="edit-hint">点文字可以修改</div>`;
     }
     el.addEventListener("click", ev => {
       if (ev.target.tagName === "TEXTAREA") return;
@@ -405,7 +406,7 @@ function render() {
         const h = $("readings").children[i]?.querySelector(".heart"); if (h) h.classList.add("pop");
         return;
       }
-      if (state.selected === i) { state.editing = true; }
+      if (state.selected === i || state.readings.length === 1) { state.selected = i; state.editing = true; }
       else { commitEdit(); state.selected = i; state.editing = false; }
       render();
       const ta = $("editArea"); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
