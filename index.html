@@ -53,7 +53,16 @@
   .reading { background: var(--card); border-radius: 14px; padding: 14px 16px; border: 1.5px solid transparent; cursor: pointer; transition: border-color .15s; }
   .reading.active { border-color: var(--accent); background: #fffaf6; }
   .reading .tag { font-size: 12px; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 2px 10px; display: inline-block; margin-bottom: 6px; }
-  .reading .text { white-space: pre-wrap; }
+  .reading .text { white-space: pre-wrap; margin-top: 8px; }
+  .reading { position: relative; }
+  .heart { position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; border: none; background: transparent; font-size: 22px; line-height: 44px; color: #c9bfb4; cursor: pointer; padding: 0; }
+  .heart.on { color: #d9534f; }
+  .heart.pop { animation: pop .3s ease; }
+  @keyframes pop { 50% { transform: scale(1.35); } }
+  @media (prefers-reduced-motion: reduce) { .heart.pop { animation: none; } }
+  .likes-summary { background: var(--card); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; font-size: 14px; }
+  .likes-summary .bar { height: 8px; background: var(--accent); border-radius: 4px; margin: 3px 0 8px; }
+  .likes-summary .lbl { display: flex; justify-content: space-between; font-size: 13px; }
   .reading textarea { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: inherit; color: var(--ink); background: #fff; resize: vertical; min-height: 96px; }
   .reading .edit-hint { font-size: 12px; color: var(--sub); margin-top: 6px; }
   .actions { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }
@@ -136,6 +145,7 @@
   <!-- 我的时刻 -->
   <section id="viewJournal" class="hidden">
     <h3 style="margin:4px 0 12px;font-size:17px;">我的时刻 <span class="small" style="font-weight:400">只保存在这台手机的浏览器里</span></h3>
+    <div class="likes-summary hidden" id="likesSummary"></div>
     <div class="journal" id="journalList"></div>
     <div class="empty hidden" id="journalEmpty">还没有留下的时刻。<br>看完一张照片后点“只留给自己”就会出现在这里。</div>
     <div style="margin-top:16px"><button class="btn btn-ghost" style="width:100%" id="btnBackHome">返回</button></div>
@@ -263,6 +273,13 @@ const SYSTEM_PROMPT = `你是 Moment，一个安静、温和的陪伴者。用�
 6. 只输出 JSON，不要输出任何其他内容。格式：
 {"mood":"...","readings":[{"tag":"...","text":"..."},{"tag":"...","text":"..."},{"tag":"...","text":"..."}]}`;
 
+function likedHint() {
+  const likes = loadLikes();
+  if (likes.length < 3) return "";
+  const tags = topLikedTags(3).map(x => x[0]).join("、");
+  const sample = likes.slice(0, 2).map(x => "“" + x.text.slice(0, 60) + "”").join("；");
+  return `（我以前比较喜欢这些视角：${tags}。我喜欢过的句子比如：${sample}。三段里可以有一段往这个方向写，但不要照抄，另外两段保持不同的视角。）`;
+}
 async function callAI(extraInstruction) {
   const cfg = getConfig();
   const headers = { "Content-Type": "application/json" };
@@ -274,7 +291,7 @@ async function callAI(extraInstruction) {
       { role: "system", content: SYSTEM_PROMPT },
       { role: "user", content: [
         { type: "image_url", image_url: { url: state.imageDataUrl } },
-        { type: "text", text: "这是我刚选的一张照片。" + (extraInstruction || "") }
+        { type: "text", text: "这是我刚选的一张照片。" + likedHint() + (extraInstruction || "") }
       ]}
     ]
   };
@@ -373,7 +390,8 @@ function render() {
   state.readings.forEach((r, i) => {
     const el = document.createElement("div");
     el.className = "reading" + (i === state.selected ? " active" : "");
-    const tag = `<span class="tag">${escapeHtml(r.tag)}</span>`;
+    const liked = isLiked(r);
+    const tag = `<span class="tag">${escapeHtml(r.tag)}</span><button class="heart${liked ? " on" : ""}" aria-label="${liked ? "取消喜欢" : "喜欢这段"}" aria-pressed="${liked}">${liked ? "♥" : "♡"}</button>`;
     if (i === state.selected && state.editing) {
       el.innerHTML = tag + `<textarea id="editArea">${escapeHtml(r.text)}</textarea><div class="edit-hint">改成你自己的话，改完点别处即可</div>`;
     } else {
@@ -382,6 +400,11 @@ function render() {
     }
     el.addEventListener("click", ev => {
       if (ev.target.tagName === "TEXTAREA") return;
+      if (ev.target.classList.contains("heart")) {
+        ev.stopPropagation(); commitEdit(); toggleLike(state.readings[i]); state.editing = false; render();
+        const h = $("readings").children[i]?.querySelector(".heart"); if (h) h.classList.add("pop");
+        return;
+      }
       if (state.selected === i) { state.editing = true; }
       else { commitEdit(); state.selected = i; state.editing = false; }
       render();
@@ -525,6 +548,32 @@ function renderJournal() {
 }
 
 /* ========== 简单的使用记录（只存在本机，方便试用后问朋友） ========== */
+/* ========== 爱心：记下喜欢的解读，用于以后个性化和验证需求 ========== */
+function loadLikes() { try { return JSON.parse(localStorage.getItem("moment_likes") || "[]"); } catch (e) { return []; } }
+function saveLikes(l) { try { localStorage.setItem("moment_likes", JSON.stringify(l.slice(0, 300))); } catch (e) {} }
+function likeKey(r) { return r.tag + "|" + r.text; }
+function isLiked(r) { return !!r && loadLikes().some(x => x.key === likeKey(r)); }
+function toggleLike(r) {
+  if (!r) return;
+  const list = loadLikes(), k = likeKey(r), idx = list.findIndex(x => x.key === k);
+  if (idx >= 0) { list.splice(idx, 1); track("unlike"); }
+  else { list.unshift({ key: k, t: Date.now(), tag: r.tag, mood: state.mood, text: r.text, pos: state.readings.indexOf(r) }); track("like"); toast("记下了，以后会多往这个方向写"); }
+  saveLikes(list);
+}
+function topLikedTags(n) {
+  const count = {};
+  loadLikes().forEach(x => { count[x.tag] = (count[x.tag] || 0) + 1; });
+  return Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, n);
+}
+function renderLikesSummary() {
+  const likes = loadLikes(), box = $("likesSummary");
+  if (!likes.length) { box.classList.add("hidden"); return; }
+  const top = topLikedTags(5), max = top[0][1];
+  box.innerHTML = `<div style="margin-bottom:8px">你点过 <b>${likes.length}</b> 次喜欢，最常喜欢的视角：</div>` +
+    top.map(([tag, c]) => `<div class="lbl"><span>${escapeHtml(tag)}</span><span>${c}</span></div><div class="bar" style="width:${Math.max(8, c / max * 100)}%"></div>`).join("");
+  box.classList.remove("hidden");
+}
+
 function track(ev) {
   const s = JSON.parse(localStorage.getItem("moment_stats") || "{}");
   s[ev] = (s[ev] || 0) + 1; localStorage.setItem("moment_stats", JSON.stringify(s));
@@ -548,7 +597,7 @@ $("btnPerspective").onclick = () => { track("perspective"); generate("perspectiv
 $("btnRegen").onclick = () => { track("regen"); generate("regen"); };
 $("btnCard").onclick = openCard;
 $("btnKeep").onclick = keepForMe;
-$("btnJournal").onclick = () => { renderJournal(); show("viewJournal"); };
+$("btnJournal").onclick = () => { renderJournal(); renderLikesSummary(); show("viewJournal"); };
 $("btnBackHome").onclick = () => show(state.imageDataUrl && state.readings.length ? "viewResult" : "viewHome");
 $("btnCardClose").onclick = () => $("cardSheet").classList.remove("show");
 $("btnCardDownload").onclick = () => {
