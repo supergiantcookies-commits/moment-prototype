@@ -4,5 +4,5 @@
 
 - 模型：智谱 GLM-4.6V-Flash（免费）
 - 发布：推送到 main 后由 GitHub Actions 发布到 GitHub Pages
-- 密钥：在仓库 Settings → Secrets and variables → Actions 里添加 `ZHIPU_API_KEY`，发布时写入网页。注意：发布后的网页源码里能看到密钥，请只私下分享链接，智谱账户不要充值。
+- 密钥：放在阿里云函数计算的中转函数里（见 proxy/aliyun-fc-index.mjs），网页里没有密钥。
 - 没有密钥时网页处于演示模式，显示的是示例文字。

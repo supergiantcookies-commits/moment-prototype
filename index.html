@@ -186,11 +186,11 @@
  * 或直接在这里填好默认值。用户在“设置”里填的值优先。
  */
 const DEFAULT_CONFIG = {
-  endpoint: "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+  endpoint: "__PROXY_URL__", // 部署时替换成中转函数地址
   model: "glm-4.6v-flash",
-  apiKey: "__ZHIPU_API_KEY__" // 部署时自动替换；未替换或留空 = 演示模式
+  apiKey: "" // 走中转时不需要密钥
 };
-const PROXY_NO_KEY = false; // 若 endpoint 指向你自己的转发服务（密钥放在服务端），改成 true
+const PROXY_NO_KEY = !DEFAULT_CONFIG.endpoint.startsWith("__"); // 配好中转地址后，网页不需要密钥
 
 /* ========== 状态 ========== */
 const $ = id => document.getElementById(id);
@@ -208,12 +208,17 @@ const state = {
 function getConfig() {
   const saved = JSON.parse(localStorage.getItem("moment_cfg") || "{}");
   return {
-    endpoint: saved.endpoint || DEFAULT_CONFIG.endpoint,
+    endpoint: saved.endpoint || (DEFAULT_CONFIG.endpoint.startsWith("__") ? "https://open.bigmodel.cn/api/paas/v4/chat/completions" : DEFAULT_CONFIG.endpoint),
     model: saved.model || DEFAULT_CONFIG.model,
     apiKey: saved.apiKey || (DEFAULT_CONFIG.apiKey.startsWith("__") ? "" : DEFAULT_CONFIG.apiKey)
   };
 }
-function isDemo() { const c = getConfig(); return !c.apiKey && !PROXY_NO_KEY; }
+function isDemo() {
+  const saved = JSON.parse(localStorage.getItem("moment_cfg") || "{}");
+  if (saved.apiKey) return false;          // 自己在设置里填了密钥
+  if (saved.endpoint) return false;        // 自己指定了接口（例如自己的中转）
+  return !PROXY_NO_KEY;
+}
 
 function toast(msg) {
   const t = $("toast"); t.textContent = msg; t.classList.add("show");
