@@ -1,6 +1,10 @@
 # Moment 网页原型
 
-不替你发，只陪你看。上传一张照片，AI 给出几段不同视角的情绪解读，可以换视角、重新生成、修改文字，存成图文卡片或只留给自己。
+> **接手开发的 AI 助手请先读 [HANDOFF.md](HANDOFF.md)**，里面有产品定位、研究结论、架构、部署方式、已知问题和工作约定。背景资料在 [docs/](docs/) 目录。
+>
+> 在线体验：https://supergiantcookies-commits.github.io/moment-prototype/
+
+不替你发，只陪你看。上传一张照片，AI 给出一段情绪解读，可以换个视角、修改文字、点爱心，存成图文卡片或只留给自己。
 
 - 模型：千问 qwen3.5-flash 优先，忙或没配密钥时依次换智谱 glm-4.6v-flash（免费）、glm-4.6v-flashx
 - 发布：推送到 main 后由 GitHub Actions 发布到 GitHub Pages
