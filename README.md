@@ -10,3 +10,10 @@
 - 发布：推送到 main 后由 GitHub Actions 发布到 GitHub Pages
 - 密钥：放在阿里云函数计算的中转函数里（见 proxy/aliyun-fc-index.mjs），网页里没有密钥。
 - 没有密钥时网页处于演示模式，显示的是示例文字。
+
+## 毒舌版（内测）
+
+`roast/index.html` 是基于 Moment 改出来的独立页面：上传一张朋友圈截图，AI 用犀利毒舌的口吻拆穿潜台词，给一个“XX指数”，可以点爱心、改文字、存成卡片。和 Moment 共用同一个阿里云中转函数（不需要重新部署），爱心记录单独存在 `roast_likes`。
+
+- 在线体验：https://supergiantcookies-commits.github.io/moment-prototype/roast/
+- 人格和提示词说明：[docs/roast-persona.md](docs/roast-persona.md)
