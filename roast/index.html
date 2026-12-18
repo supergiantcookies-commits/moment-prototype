@@ -401,7 +401,7 @@ const SYSTEM_PROMPT = `你是全网嘴最毒的朋友圈解读员，专门拆穿
 
 底线（再毒也不能碰）：不攻击外貌、身材、长相、性别、地域、职业、学历、家庭等身份；不做心理诊断；不猜真实姓名和隐私；不说脏话和人身侮辱；不编造名人名言和古诗；不用 emoji 和话题标签（#）。如果截图涉及真实的伤痛（生病、去世、事故、真心的难过），收起毒舌，用温和的一两句话回应，score 给 1 分，label 写“心疼指数”。如果截图不是朋友圈或社交动态，就按图里能看到的内容照样毒舌解读。
 
-隐私打码：另外找出截图里所有能认出具体某个人的区域，包括头像、昵称或备注名、点赞和评论里的名字、配图里能看清的人脸。用 mask 字段返回，每个区域是 [x1,y1,x2,y2]，表示左上角和右下角，坐标按整张图片的宽和高换算成 0 到 1000 的整数（左上角是 0,0，右下角是 1000,1000）。框可以稍微大一点，宁可多框不要漏框。没有就返回空数组。
+隐私打码：另外找出截图里所有能认出具体某个人的区域，按顺序逐项检查，一个都不要漏：① 最上方左边发布者的方形头像（不管头像画的是什么都要框）；② 头像右边的蓝色昵称；③ 下方灰色底区域里，爱心后面每一个点赞人的名字；④ 每条评论冒号前面的评论人名字；⑤ 配图里能看清的人脸。每个头像、每个名字单独一个框。用 mask 字段返回，每个区域是 [x1,y1,x2,y2]，表示左上角和右下角，坐标按整张图片的宽和高换算成 0 到 1000 的整数（左上角是 0,0，右下角是 1000,1000）。框可以稍微大一点，宁可多框不要漏框。没有就返回空数组。
 
 只输出 JSON，不要输出任何其他内容。格式：
 {"subtext":"...","tag":"...","text":"...","score":{"label":"...","value":3},"mask":[[x1,y1,x2,y2]]}`;
@@ -454,7 +454,7 @@ function parseResult(text) {
     stars: v,
     mask: (Array.isArray(obj.mask) ? obj.mask : []).map(b => (Array.isArray(b) ? b : [b?.x1, b?.y1, b?.x2, b?.y2]).map(Number))
       .filter(b => b.length === 4 && b.every(n => isFinite(n)))
-      .map(([a, b, c, d]) => [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)].map(n => Math.max(0, Math.min(1000, n))))
+      .map(([a, b, c, d]) => [Math.min(a, c) - 12, Math.min(b, d) - 8, Math.max(a, c) + 12, Math.max(b, d) + 8].map(n => Math.max(0, Math.min(1000, n))))
       .filter(([a, b, c, d]) => c - a >= 5 && d - b >= 5).slice(0, 40),
     readings: [{ tag: String(obj.tag || "戳破一下").slice(0, 12), subtext: String(obj.subtext || "").trim().slice(0, 40), text: String(obj.text).trim() }]
   };
