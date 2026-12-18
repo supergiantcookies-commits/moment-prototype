@@ -3,6 +3,9 @@
 const ALLOWED_ORIGINS = [
   "https://supergiantcookies-commits.github.io",
 ];
+// 微信小程序发请求时不带 Origin，而是带 Referer：https://servicewechat.com/{AppID}/{版本}/page-frame.html
+// 开发者工具里用测试号时 AppID 是 touristappid。以后有了正式 AppID，可以把下面括号里的规则换成自己的 AppID，只放行自己的小程序。
+const MINIPROGRAM_REFERER = /^https:\/\/servicewechat\.com\/(wx[0-9a-f]{16}|touristappid)\//i;
 // 按顺序尝试，某一家忙（429）或出错就换下一家。没填对应密钥的会自动跳过。
 // - 千问 qwen3.5-flash：阿里云百炼，环境变量 DASHSCOPE_API_KEY
 // - 智谱 glm-4.6v-flash（免费）/ glm-4.6v-flashx（付费，很便宜）：环境变量 ZHIPU_API_KEY
@@ -34,7 +37,8 @@ export const handler = async (event) => {
   };
   if (method === "OPTIONS") return { statusCode: 204, headers: cors, body: "" };
   if (method !== "POST") return { statusCode: 405, headers: cors, body: "" };
-  if (!ALLOWED_ORIGINS.includes(origin)) return { statusCode: 403, headers: cors, body: '{"error":"forbidden origin"}' };
+  const fromMiniProgram = !origin && MINIPROGRAM_REFERER.test(headers["referer"] || "");
+  if (!ALLOWED_ORIGINS.includes(origin) && !fromMiniProgram) return { statusCode: 403, headers: cors, body: '{"error":"forbidden origin"}' };
 
   const ip = req.requestContext?.http?.sourceIp || headers["x-forwarded-for"] || "unknown";
   const now = Date.now();

@@ -1,0 +1,14 @@
+{
+  "pages": [
+    { "path": "pages/index/index", "style": { "navigationBarTitleText": "朋友圈毒舌解读" } },
+    { "path": "pages/result/result", "style": { "navigationBarTitleText": "朋友圈毒舌解读", "disableScroll": false } }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "朋友圈毒舌解读",
+    "navigationBarBackgroundColor": "#fdfbf6",
+    "backgroundColor": "#fdfbf6",
+    "backgroundColorTop": "#fdfbf6",
+    "backgroundColorBottom": "#fdfbf6"
+  }
+}
