@@ -380,7 +380,8 @@ const I18N = {
     localPh: "想把这一刻的什么留下来？", localEmpty: "点这里，写下这一刻……", myNote: "我的手记",
     likesSummary: "你点过 <b>{n}</b> 次喜欢，最常喜欢的视角：",
     styleMinimal: "简约", styleIllustration: "插画", stylePolaroid: "拍立得", styleNight: "夜色",
-    tagline: "Moment · 陪你看看这一刻"
+    tagline: "Moment · 陪你看看这一刻",
+    translating: "正在换成中文", trFail: "这段暂时没能翻译，先显示原文。"
   },
   en: {
     brandAria: "Moment home", journal: "My moments", settingsAria: "Settings", langAria: "Language",
@@ -420,7 +421,8 @@ const I18N = {
     localPh: "What would you like to keep from this moment?", localEmpty: "Tap here to write about this moment…", myNote: "My note",
     likesSummary: "You've hearted <b>{n}</b> times. Your favorite angles:",
     styleMinimal: "Simple", styleIllustration: "Doodle", stylePolaroid: "Polaroid", styleNight: "Night",
-    tagline: "Moment · a closer look at this moment"
+    tagline: "Moment · a closer look at this moment",
+    translating: "Switching to English", trFail: "Couldn't translate this one yet, so the original is shown."
   },
   ja: {
     brandAria: "Moment ホーム", journal: "わたしの瞬間", settingsAria: "設定", langAria: "言語",
@@ -460,7 +462,8 @@ const I18N = {
     localPh: "この瞬間の何を残したい？", localEmpty: "ここをタップして、この瞬間を書きとめる…", myNote: "わたしのメモ",
     likesSummary: "ハートを <b>{n}</b> 回つけました。よく選ぶ視点：",
     styleMinimal: "シンプル", styleIllustration: "イラスト", stylePolaroid: "ポラロイド", styleNight: "夜",
-    tagline: "Moment · この瞬間を、いっしょに"
+    tagline: "Moment · この瞬間を、いっしょに",
+    translating: "日本語に切り替えています", trFail: "まだ翻訳できなかったので、原文を表示しています。"
   }
 };
 const LANGS = ["zh", "en", "ja"];
@@ -496,6 +499,8 @@ const PROXY_NO_KEY = !DEFAULT_CONFIG.endpoint.startsWith("__"); // 配好中转�
 const $ = id => document.getElementById(id);
 const state = {
   sample: null,
+  tr: {},               // 当前这段在各语言下的版本 {zh:{mood,tag,text}, en:..., ja:...}
+  journalT: null,       // 从“我的时刻”打开时，对应记录的时间戳
   localOnly: false,
   imageDataUrl: null,   // 压缩后的照片
   mood: "",
@@ -683,6 +688,8 @@ async function generate(mode) {
     state.readings = result.readings;
     state.selected = 0;
     state.history.push(...result.readings.map(r => r.tag));
+    state.tr = { [LANG]: { mood: state.mood, tag: result.readings[0].tag, text: result.readings[0].text } };
+    state.journalT = null;
     render();
   } catch (e) {
     const msg = (e && e.message) || String(e);
@@ -763,6 +770,13 @@ function render() {
 function commitEdit() {
   const ta = $("editArea");
   if (ta && state.readings[state.selected]) state.readings[state.selected].text = ta.value;
+  syncTr();
+}
+// 用户改了文字，其他语言的旧版本就作废
+function syncTr() {
+  const r = state.readings[state.selected]; if (!r) return;
+  const cur = state.tr[LANG];
+  if (!cur || cur.text !== r.text || cur.tag !== r.tag || cur.mood !== state.mood) state.tr = { [LANG]: { mood: state.mood, tag: r.tag, text: r.text } };
 }
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 
@@ -1007,7 +1021,8 @@ async function keepForMe() {
     img.src = state.imageDataUrl;
   });
   const list = loadJournal();
-  list.unshift({ t: Date.now(), sample: state.sample, localOnly: state.localOnly, img: thumb, tag: r.tag, mood: state.mood, text: r.text });
+  syncTr();
+  list.unshift({ t: Date.now(), sample: state.sample, localOnly: state.localOnly, img: thumb, tag: r.tag, mood: state.mood, text: r.text, lang: LANG, tr: state.tr });
   try { localStorage.setItem("moment_journal", JSON.stringify(list.slice(0, 60))); toast(t("kept")); }
   catch (e) { toast(t("storageFull")); }
   track("keep");
@@ -1020,14 +1035,19 @@ function renderJournal() {
     const el = document.createElement("div"); el.className = "item";
     el.tabIndex=0; el.setAttribute("role","button");
     el.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();el.click();}};
-    el.innerHTML = `<img src="${item.img}" alt=""><div>${escapeHtml(new Intl.DateTimeFormat({ zh: "zh-CN", en: "en-US", ja: "ja-JP" }[LANG], { month: "short", day: "numeric" }).format(d))} · ${escapeHtml(item.mood || item.tag)}<p>${escapeHtml(item.text)}</p></div>`;
+    const v = journalView(item);
+    el.innerHTML = `<img src="${item.img}" alt=""><div>${escapeHtml(new Intl.DateTimeFormat({ zh: "zh-CN", en: "en-US", ja: "ja-JP" }[LANG], { month: "short", day: "numeric" }).format(d))} · ${escapeHtml(v.mood || v.tag)}<p>${escapeHtml(v.text)}</p></div>`;
     el.addEventListener("click", () => {
-      state.sample = item.sample ?? null; state.imageDataUrl = item.img; state.mood = item.mood; state.readings = [{ tag: item.tag, text: item.text }];
+      const v = journalView(item);
+      state.sample = item.sample ?? null; state.imageDataUrl = item.img; state.mood = v.mood; state.readings = [{ tag: v.tag, text: v.text }];
       state.localOnly = !!item.localOnly; state.editing = false;
-      state.selected = 0; state.history = [item.tag]; state.demo = false;
-      const ST = sampleText()[state.sample], pos = ST?.findIndex(s => s.tag === item.tag) ?? -1;
-      if (pos >= 0) state.history = ST.slice(0,pos+1).map(s => s.tag);
+      state.selected = 0; state.history = [v.tag]; state.demo = false;
+      state.tr = item.tr || { [item.lang || "zh"]: { mood: item.mood, tag: item.tag, text: item.text } };
+      state.journalT = item.t;
+      const pos = samplePos(item);
+      if (pos >= 0) state.history = sampleText()[state.sample].slice(0,pos+1).map(s => s.tag);
       $("photo").src = item.img; show("viewResult"); $("loading").classList.add("hidden"); $("errorBox").classList.add("hidden"); render();
+      if (!state.tr[LANG] && state.sample === null && !state.localOnly) translateCurrent();
     });
     box.appendChild(el);
   });
@@ -1296,6 +1316,73 @@ $("btnCfgSave").onclick = () => {
   toast(localPreviewOnly() ? t("savedLocal") : isDemo() ? t("savedDemo") : t("savedAI"));
 };
 $("settingsSheet").onclick = e => { if (e.target.id === "settingsSheet") $("settingsSheet").classList.remove("show"); };
+/* ========== 已生成文字的翻译 ========== */
+function samplePos(item) {
+  if (item.sample == null) return -1;
+  for (const L of [SAMPLE_TEXT, SAMPLE_TEXT_EN, SAMPLE_TEXT_JA]) { const i = L[item.sample]?.findIndex(s => s.tag === item.tag) ?? -1; if (i >= 0) return i; }
+  return -1;
+}
+// “我的时刻”里一条记录在当前语言下显示的版本
+function journalView(item) {
+  const pos = samplePos(item);
+  if (pos >= 0) return sampleText()[item.sample][pos];
+  return item.tr?.[LANG] || { mood: item.mood, tag: item.tag, text: item.text };
+}
+const LANG_NAME = { zh: "简体中文", en: "English", ja: "日本語" };
+async function translateAI(src, to) {
+  const cfg = getConfig();
+  const headers = { "Content-Type": "application/json" };
+  if (cfg.apiKey) headers["Authorization"] = "Bearer " + cfg.apiKey;
+  const body = {
+    model: cfg.model, temperature: 0.3,
+    messages: [
+      { role: "system", content: `你是一位文学译者。把用户给的 JSON 里 mood、tag、text 三个值翻译成${LANG_NAME[to]}。这是一段第一人称（我 / I / 私）写的看照片的日记，译文要保留原来的口吻、画面和小幽默，自然地道，不要翻译腔，不要增删内容。只输出同样结构的 JSON：{"mood":"...","tag":"...","text":"..."}` },
+      { role: "user", content: JSON.stringify(src) }
+    ]
+  };
+  if (/bigmodel\.cn/.test(cfg.endpoint)) body.thinking = { type: "disabled" };
+  const res = await fetch(cfg.endpoint, { method: "POST", headers, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(t("trFail"));
+  const data = await res.json();
+  const c = data?.choices?.[0]?.message?.content || "";
+  const m = (typeof c === "string" ? c : JSON.stringify(c)).match(/\{[\s\S]*\}/);
+  if (!m) throw new Error(t("trFail"));
+  const o = JSON.parse(m[0]);
+  if (!o.text) throw new Error(t("trFail"));
+  return { mood: String(o.mood || ""), tag: String(o.tag || src.tag), text: String(o.text).trim() };
+}
+// 把当前这段换成当前语言：有缓存就直接用，没有就请 AI 翻译
+async function translateCurrent() {
+  const r = state.readings[state.selected];
+  if (!r || state.busy) return;
+  const done = v => { state.mood = v.mood; state.readings = [{ tag: v.tag, text: v.text }]; state.selected = 0; render(); };
+  if (state.tr[LANG]) return done(state.tr[LANG]);
+  const fromLang = Object.keys(state.tr)[0];
+  const src = state.tr[fromLang] || { mood: state.mood, tag: r.tag, text: r.text };
+  if (state.demo || !r.text.trim()) return;
+  const target = LANG, jt = state.journalT;
+  state.busy = true;
+  for (const id of ["brand","btnNew","btnJournal","btnSettings"]) $(id).disabled = true;
+  $("resultBody").classList.add("hidden"); $("errorBox").classList.add("hidden");
+  $("loading").innerHTML = escapeHtml(t("translating")) + '<span class="dots"></span>'; $("loading").classList.remove("hidden");
+  try {
+    const v = await translateAI(src, target);
+    state.tr[target] = v;
+    if (jt) { // 顺手存回“我的时刻”，下次不用再翻
+      const list = loadJournal(), it = list.find(x => x.t === jt);
+      if (it) { it.tr = { ...(it.tr || { [it.lang || "zh"]: { mood: it.mood, tag: it.tag, text: it.text } }), [target]: v }; try { localStorage.setItem("moment_journal", JSON.stringify(list)); } catch (e) {} }
+    }
+    track("translate_" + target);
+    if (target === LANG) done(v); else render();
+  } catch (e) {
+    toast((e && e.message) || t("trFail")); render();
+  } finally {
+    state.busy = false;
+    for (const id of ["brand","btnNew","btnJournal","btnSettings"]) $(id).disabled = false;
+    $("loading").classList.add("hidden");
+  }
+}
+
 /* ========== 切换语言 ========== */
 function applyLang() {
   document.documentElement.lang = { zh: "zh-CN", en: "en", ja: "ja" }[LANG];
@@ -1322,7 +1409,9 @@ $("langSwitch").onclick = e => {
     state.mood = item.mood; state.readings = [{ tag: item.tag, text: item.text }];
     state.history = sampleText()[state.sample].slice(0, state.history.length).map(s => s.tag);
   }
-  if (!$("viewResult").classList.contains("hidden") && state.readings.length) render();
+  const onResult = !$("viewResult").classList.contains("hidden") && state.readings.length;
+  if (onResult && state.sample === null && !state.localOnly) translateCurrent();
+  else if (onResult) render();
   if (!$("viewJournal").classList.contains("hidden")) { renderJournal(); renderLikesSummary(); }
   if ($("cardSheet").classList.contains("show")) { $("cardHint").textContent = /MicroMessenger/i.test(navigator.userAgent) ? t("cardHintWechat") : t("cardHint"); renderCardPreview(); }
 };
