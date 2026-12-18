@@ -222,6 +222,7 @@ html[lang=ja] .reading .text,html[lang=ja] .reading textarea,html[lang=ja] h1{fo
 @media(max-width:360px){.actions .btn{font-size:.91rem;gap:5px;padding-inline:8px}.past{font-size:.86rem}.wordmark{font-size:28px}}
 @media(prefers-reduced-motion:reduce){.burst{display:none}}
 
+.photo-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.tools{gap:8px;flex-wrap:wrap}.tools .ai-note{margin-left:auto}.photo-controls button{min-height:40px}.photo-controls #prevPhoto,.photo-controls #nextPhoto{color:#a94724}
 </style>
 </head>
 <body>
@@ -254,8 +255,11 @@ html[lang=ja] .reading .text,html[lang=ja] .reading textarea,html[lang=ja] h1{fo
   </main>
   <main id="viewResult" class="hidden">
     <div class="tools">
-      <button class="plain" id="btnNew"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="6" y="2" width="16" height="16" rx="3"/><circle cx="11" cy="7" r="1.5"/><path d="m7 16 8-8 7 7M2 7v12a3 3 0 0 0 3 3h12"/></svg><span data-i18n="newPhoto">换一张照片</span></button>
-      <span class="ai-note" id="sourceNote">AI 解读</span>
+      <div class="photo-controls">
+        <button class="plain hidden" id="prevPhoto" type="button">‹ <span data-i18n="prevPhoto">上一张</span></button>
+        <button class="plain hidden" id="nextPhoto" type="button"><span data-i18n="nextPhoto">下一张</span> ›</button>
+        <button class="plain" id="btnNew"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="6" y="2" width="16" height="16" rx="3"/><circle cx="11" cy="7" r="1.5"/><path d="m7 16 8-8 7 7M2 7v12a3 3 0 0 0 3 3h12"/></svg><span data-i18n="newPhoto">换一张照片</span></button>
+      </div><span class="ai-note" id="sourceNote">AI 解读</span>
     </div>
     <img class="photo" id="photo" data-i18n-alt="photoAlt" alt="你的照片">
     <div id="loading" class="loading" role="status">正在看这张照片<span class="dots"></span></div>
@@ -343,6 +347,7 @@ html[lang=ja] .reading .text,html[lang=ja] .reading textarea,html[lang=ja] h1{fo
 /* ========== 多语言：中文 / English / 日本語 ========== */
 const I18N = {
   zh: {
+    prevPhoto:"上一张", nextPhoto:"下一张",
     brandAria: "Moment 首页", journal: "我的时刻", settingsAria: "设置", langAria: "语言",
     heroAlt: "小黑猫在花丛中举起橘色相机", h1: "给我看一眼你的生活", line: "一张照片，换一个意想不到的回应。",
     choose: "选择照片", wideHint: "也可以把照片拖到这里", touchHint: "拍照或从相册中选择",
@@ -384,6 +389,7 @@ const I18N = {
     translating: "正在换成中文", trFail: "这段暂时没能翻译，先显示原文。"
   },
   en: {
+    prevPhoto:"Previous", nextPhoto:"Next",
     brandAria: "Moment home", journal: "My moments", settingsAria: "Settings", langAria: "Language",
     heroAlt: "A little black kitten holding up an orange camera among flowers", h1: "Show me a glimpse of your life", line: "One photo, one unexpected reply.",
     choose: "Choose a photo", wideHint: "Or drop a photo here", touchHint: "Take a photo or pick one from your album",
@@ -425,6 +431,7 @@ const I18N = {
     translating: "Switching to English", trFail: "Couldn't translate this one yet, so the original is shown."
   },
   ja: {
+    prevPhoto:"前の写真", nextPhoto:"次の写真",
     brandAria: "Moment ホーム", journal: "わたしの瞬間", settingsAria: "設定", langAria: "言語",
     heroAlt: "花畑でオレンジ色のカメラを構える小さな黒猫", h1: "あなたの暮らしを、ひと目見せて", line: "写真一枚に、思いがけないひと言を。",
     choose: "写真をえらぶ", wideHint: "写真をここにドロップしてもOK", touchHint: "撮影するか、アルバムから選んでください",
@@ -468,6 +475,8 @@ const I18N = {
 };
 const LANGS = ["zh", "en", "ja"];
 let LANG = (() => {
+  const linked = new URLSearchParams(location.search).get("lang");
+  if (LANGS.includes(linked)) return linked;
   try { const s = localStorage.getItem("moment_lang"); if (LANGS.includes(s)) return s; } catch (e) {}
   const n = (navigator.language || "zh").toLowerCase();
   return n.startsWith("ja") ? "ja" : n.startsWith("zh") ? "zh" : "en";
@@ -661,7 +670,7 @@ function demoResult(excludeTags = []) {
 
 async function generate(mode) {
   if (state.busy || !state.imageDataUrl) return;
-  state.busy = true; state.editing = false;
+  state.busy = true; refreshPhotoButtons(); state.editing = false;
   for(const id of ["brand","btnNew","btnJournal","btnSettings"]) $(id).disabled=true;
   $("localPreview").classList.add("hidden");
   $("sourceNote").textContent = state.sample !== null ? t("srcSample") : isDemo() ? t("srcDemo") : t("srcAI");
@@ -703,7 +712,7 @@ async function generate(mode) {
     $("errorBox").classList.remove("hidden");
     if (state.readings.length) $("resultBody").classList.remove("hidden");
   } finally {
-    state.busy = false;
+    state.busy = false; refreshPhotoButtons();
     for(const id of ["brand","btnNew","btnJournal","btnSettings"]) $(id).disabled=false;
     $("loading").classList.add("hidden");
   }
@@ -764,7 +773,7 @@ function render() {
   const ta = $("editArea");
   if (ta) {
     ta.addEventListener("input", () => { state.readings[state.selected].text = ta.value; });
-    ta.addEventListener("blur", () => { setTimeout(() => { if (state.editing && document.activeElement !== ta) { state.editing = false; render(); } }, 150); });
+    ta.addEventListener("blur", () => { setTimeout(() => { if (state.editing && ta.isConnected && document.activeElement !== ta) { state.editing = false; render(); } }, 150); });
   }
 }
 function commitEdit() {
@@ -783,19 +792,31 @@ function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp
 /* ========== 图文卡片 ========== */
 function wrapLines(ctx, text, maxWidth) {
   const lines = [];
-  text.split("\n").forEach(par => {
-    let line = "";
-    // 英文按单词换行，中日文按字换行
-    for (const ch of (par.match(/[A-Za-z0-9À-ÿ'’\-]+\s*|\s+|[^]/gu) || [])) {
-      const test = line + ch;
-      if (ctx.measureText(test).width > maxWidth && line) {
-        // 避免标点出现在行首
-        if (/^[，。！？、；：”’）》」』,.!?;:)]/.test(ch)) { lines.push(test); line = ""; continue; }
-        lines.push(line.trimEnd()); line = ch.trimStart();
-      } else line = test;
+  const fits = str => ctx.measureText(str).width <= maxWidth;
+  // 英文单词（含撇号、连字符）整词折行，中文可逐字换行，句末标点紧跟前一词。
+  const units = /\s+|[“‘（(《「【]*(?:[\p{Script=Latin}\p{Mark}\d]+(?:[-‐‑'’][\p{Script=Latin}\p{Mark}\d]+)*|[^\s])[，。！？、；：”’）》」】…,.!?;:)]*/gu;
+  for (const par of text.split(/\r\n?|\n/)) {
+    let line = "", gap = "";
+    for (const token of par.match(units) || []) {
+      if (/^\s/u.test(token)) { gap = line ? " " : ""; continue; }
+      const next = line + gap + token;
+      gap = "";
+      if (fits(next)) { line = next; continue; }
+      if (line) lines.push(line);
+      line = token;
+      if (fits(token)) continue;
+      // 只有比整行更长的单词才需要拆开。
+      line = "";
+      const chars = typeof Intl.Segmenter === "function"
+        ? Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(token), x => x.segment)
+        : Array.from(token);
+      for (const ch of chars) {
+        if (line && !fits(line + ch)) { lines.push(line); line = ""; }
+        line += ch;
+      }
     }
     lines.push(line);
-  });
+  }
   return lines;
 }
 /* ========== 卡片风格 ========== */
@@ -1038,6 +1059,7 @@ function renderJournal() {
     const v = journalView(item);
     el.innerHTML = `<img src="${item.img}" alt=""><div>${escapeHtml(new Intl.DateTimeFormat({ zh: "zh-CN", en: "en-US", ja: "ja-JP" }[LANG], { month: "short", day: "numeric" }).format(d))} · ${escapeHtml(v.mood || v.tag)}<p>${escapeHtml(v.text)}</p></div>`;
     el.addEventListener("click", () => {
+      startNewPhoto();
       const v = journalView(item);
       state.sample = item.sample ?? null; state.imageDataUrl = item.img; state.mood = v.mood; state.readings = [{ tag: v.tag, text: v.text }];
       state.localOnly = !!item.localOnly; state.editing = false;
@@ -1237,12 +1259,61 @@ $("privacySheet").onclick=e=>{if(e.target===$("privacySheet"))$("privacyClose").
 document.addEventListener("keydown",e=>{
   if(e.key==="Escape")document.querySelectorAll(".sheet-mask.show").forEach(el=>el.classList.remove("show"));
 });
+// Recent photos exist only for the lifetime of this page.
+const pastPhotos = [];
+const futurePhotos = [];
+const photoFields = ["imageDataUrl","tr","journalT","mood","readings","selected","history","saved","demo","localOnly","sample"];
+function currentPhoto() {
+  if (!state.imageDataUrl || !state.readings.length) return null;
+  commitEdit();
+  return { language: LANG, fields: Object.fromEntries(photoFields.map(key => [key,state[key]])) };
+}
+function rememberPhoto(stack) {
+  const snapshot = currentPhoto();
+  if (!snapshot) return;
+  stack.push(snapshot);
+  if (stack.length > 10) stack.shift();
+}
+function refreshPhotoButtons() {
+  $("prevPhoto").classList.toggle("hidden", !pastPhotos.length);
+  $("nextPhoto").classList.toggle("hidden", !futurePhotos.length);
+  $("prevPhoto").disabled = $("nextPhoto").disabled = state.busy || opening;
+}
+function startNewPhoto() {
+  rememberPhoto(pastPhotos);
+  futurePhotos.length = 0;
+  state.editing = false;
+  refreshPhotoButtons();
+}
+function revisitPhoto(from, to) {
+  if (state.busy || opening || !from.length) return;
+  rememberPhoto(to);
+  const snapshot = from.pop();
+  Object.assign(state, snapshot.fields);
+  // Use the cached translation if one exists, otherwise restore the original wording.
+  const cached = state.tr[LANG];
+  if (cached && LANG !== snapshot.language) {
+    state.mood = cached.mood;
+    state.readings = [{tag:cached.tag, text:cached.text}];
+    state.selected = 0;
+  }
+  state.editing = false;
+  $("photo").src = state.imageDataUrl;
+  $("loading").classList.add("hidden");
+  $("errorBox").classList.add("hidden");
+  show("viewResult");
+  render();
+  refreshPhotoButtons();
+}
+$("prevPhoto").onclick = () => revisitPhoto(pastPhotos, futurePhotos);
+$("nextPhoto").onclick = () => revisitPhoto(futurePhotos, pastPhotos);
 let opening=false;
 async function openPhoto(file,sample=null){
   if(!file||state.busy||opening)return;
   opening=true;
   try{
     const src=await loadAndCompress(file);
+    startNewPhoto(); state.tr = {}; state.journalT = null;
     state.imageDataUrl=src; state.sample=sample;
     state.readings=[]; state.history=[]; state.mood="";
     $("photo").src=src;
@@ -1257,7 +1328,7 @@ async function openPhoto(file,sample=null){
     if(sample===null)track("photo");
     await generate("first");
   }catch(error){toast(error.message||t("photoReadFail"))}
-  finally{opening=false;}
+  finally{opening=false;refreshPhotoButtons();}
 }
 $("fileInput").onchange=e=>{const file=e.target.files[0];e.target.value="";openPhoto(file)};
 document.querySelectorAll("[data-sample]").forEach(btn=>{
@@ -1361,7 +1432,7 @@ async function translateCurrent() {
   const src = state.tr[fromLang] || { mood: state.mood, tag: r.tag, text: r.text };
   if (state.demo || !r.text.trim()) return;
   const target = LANG, jt = state.journalT;
-  state.busy = true;
+  state.busy = true; refreshPhotoButtons();
   for (const id of ["brand","btnNew","btnJournal","btnSettings"]) $(id).disabled = true;
   $("resultBody").classList.add("hidden"); $("errorBox").classList.add("hidden");
   $("loading").innerHTML = escapeHtml(t("translating")) + '<span class="dots"></span>'; $("loading").classList.remove("hidden");
@@ -1377,7 +1448,7 @@ async function translateCurrent() {
   } catch (e) {
     toast((e && e.message) || t("trFail")); render();
   } finally {
-    state.busy = false;
+    state.busy = false; refreshPhotoButtons();
     for (const id of ["brand","btnNew","btnJournal","btnSettings"]) $(id).disabled = false;
     $("loading").classList.add("hidden");
   }
@@ -1401,6 +1472,7 @@ $("langSwitch").onclick = e => {
   if (!lang || lang === LANG || state.busy) return;
   commitEdit(); state.editing = false;
   LANG = lang; try { localStorage.setItem("moment_lang", lang); } catch (er) {}
+  try { const url = new URL(location.href); url.searchParams.set("lang", lang); history.replaceState(null, "", url); } catch {}
   track("lang_" + lang);
   applyLang();
   // 示例照片：换成同一段的对应语言
