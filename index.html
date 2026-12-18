@@ -745,14 +745,13 @@ async function makeCard(style = cardStyle) {
   }
 
   if (style === "polaroid") {
-    const outer = 70, inner = 50, cw = W - outer * 2, pw = cw - inner * 2, ph = pw;
+    // 整张图就是拍立得本身，不要外面的米色桌面
+    const outer = 0, inner = 60, cw = W, pw = cw - inner * 2, ph = pw;
     const font = `44px ${HAND}`, lines = textBlock(m, r.text, font, pw), lh = 74;
     const cardH = inner + ph + 60 + lines.length * lh + 110;
-    const H = outer * 2 + cardH + 20;
+    const H = cardH;
     c.height = H; ctx = c.getContext("2d");
-    ctx.fillStyle = "#e6e0d6"; ctx.fillRect(0, 0, W, H);
-    ctx.save(); ctx.shadowColor = "rgba(0,0,0,.18)"; ctx.shadowBlur = 40; ctx.shadowOffsetY = 14;
-    ctx.fillStyle = "#fdfcf9"; ctx.fillRect(outer, outer, cw, cardH); ctx.restore();
+    ctx.fillStyle = "#fdfcf9"; ctx.fillRect(0, 0, W, H);
     drawCover(ctx, img, outer + inner, outer + inner, pw, ph);
     let y = outer + inner + ph + 60;
     ctx.fillStyle = "#2f2b28"; ctx.font = font; ctx.textBaseline = "top";
