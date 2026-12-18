@@ -441,15 +441,16 @@ function t(key, vars) {
   if (vars) for (const k in vars) s = s.replace("{" + k + "}", vars[k]);
   return s;
 }
+const LANG_HEAD = { zh: "", en: "【Output language: English. 所有输出字段都用英文写。】\n", ja: "【出力言語：日本語。所有输出字段都用日语写，不要写中文。】\n" };
 // AI 用哪种语言写（提示词本身是中文，只在末尾加一条语言要求）
 const AI_LANG_RULE = {
   zh: "",
   en: `
 
-重要：subtext、tag、text、score.label 全部用英文写，写给英语母语的人看。subtext 不超过 12 个英文单词，tag 用 1 到 4 个英文单词，score.label 用 1 到 3 个英文单词（例如 "Humblebrag score"、"Hint level"），text 写 45 到 85 个英文单词。语气像英语圈的 roast 和脱口秀吐槽：刻薄、具体、好笑，口语化。同样要去掉 AI 腔：不要用 "It's not X, it's Y"、"Let's be honest"、"Ah yes"、"the irony" 这类套话，不用破折号（—），不要排比。`,
+重要：subtext、tag、text、score.label 全部用英文写，写给英语母语的人看。subtext 不超过 12 个英文单词，tag 用 1 到 4 个英文单词，score.label 用 1 到 3 个英文单词（例如 "Humblebrag score"、"Hint level"），text 写 45 到 85 个英文单词。语气像英语圈的 roast 和脱口秀吐槽：刻薄、具体、好笑，口语化。同样要去掉 AI 腔：绝对不要用 "It's not X, it's Y"、"It's not X; it's Y"、"X isn't A, it's B"、"Let's be honest"、"Ah yes"、"the irony" 这类套话，不用破折号（—），不要排比。`,
   ja: `
 
-重要：subtext、tag、text、score.label はすべて日本語で書く。subtext は 25 字以内、tag は 2 から 10 字、score.label は 3 から 8 字（例：「マウント指数」「匂わせ濃度」）、text は 80 から 140 字。日本のお笑いのツッコミのように、鋭く、具体的で、笑える口語で書く。同じく AI っぽさを消す：「〜ではなく〜」「言うまでもなく」「まさに」などの定型句、ダッシュ（——）、対句や並列の羅列は使わない。`
+重要：subtext、tag、text、score.label 全部用日语写（日本語で書くこと），一个中文句子都不要出现。subtext 不超过 25 个日文字符，tag 2 到 10 个字，score.label 3 到 8 个字（例如「マウント指数」「匂わせ濃度」），text 写 80 到 140 个日文字符。语气像日本搞笑艺人的ツッコミ：尖锐、具体、好笑、口语。同样去掉 AI 腔：不用「〜ではなく〜」「〜じゃなくて〜だ」「言うまでもなく」「まさに」这类套话，不用破折号，不要排比。`
 };
 
 const DEFAULT_CONFIG = { endpoint: "https://moment-proxy-nmtmdmkilz.cn-hangzhou.fcapp.run", model: "glm-4.6v-flash" };
@@ -542,10 +543,10 @@ async function callAI(extraInstruction) {
     model: DEFAULT_CONFIG.model,
     temperature: 1.0,
     messages: [
-      { role: "system", content: SYSTEM_PROMPT + (AI_LANG_RULE[LANG] || "") },
+      { role: "system", content: (LANG_HEAD[LANG] || "") + SYSTEM_PROMPT + (AI_LANG_RULE[LANG] || "") },
       { role: "user", content: [
         { type: "image_url", image_url: { url: state.imageDataUrl } },
-        { type: "text", text: "这是一张朋友圈截图，帮我毒舌解读一下。" + likedHint() + (extraInstruction || "") }
+        { type: "text", text: "这是一张朋友圈截图，帮我毒舌解读一下。" + likedHint() + (extraInstruction || "") + (LANG_HEAD[LANG] || "") }
       ]}
     ]
   };
