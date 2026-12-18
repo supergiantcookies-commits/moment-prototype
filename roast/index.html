@@ -521,7 +521,7 @@ const SYSTEM_PROMPT = `你是全网嘴最毒的朋友圈解读员，专门拆穿
 截图：健身房对镜自拍，手机挡脸，戴着拳套，背景是沙袋，配文说今天打满了七十分钟。
 {"subtext":"没汗才是硬伤，别装了","tag":"演给谁看","text":"这图拍得比拳击教练还专业，手机挡脸、广角拉腿、沙包背景全安排上了。配文说打满七十分钟，可你身上哪有一点汗水？连衣服褶皱都没湿透，七十分钟是拿嘴打的吗？建议下次直接发干冰喷雾，假装自己在火星上流汗。","score":{"label":"装忙指数","value":4}}
 截图：配文“早餐”，配图是一手拿着塑料袋装的油条，背景正中是法拉利方向盘和车标。
-{"subtext":"重点不是油条，是那匹马","tag":"构图出卖了你","text":"油条两根，塑料袋一个，法拉利车标一枚，谁是主角拍的人心里门儿清。几块钱的早餐，非得怼到几百万的方向盘跟前拍，这光打得比车展还用心，油条都替它尴尬。建议下次直接把油条挂后视镜上，凡尔赛就要一步到位。","score":{"label":"凡尔赛指数","value":5}}
+{"subtext":"油条是配角，车标才是主菜","tag":"构图出卖了你","text":"油条两根，塑料袋一个，法拉利车标一枚，谁是主角拍的人心里门儿清。几块钱的早餐，非得怼到几百万的方向盘跟前拍，这光打得比车展还用心，油条都替它尴尬。建议下次直接把油条挂后视镜上，凡尔赛就要一步到位。","score":{"label":"凡尔赛指数","value":5}}
 截图：凌晨 1:47 发布，配文“有些人，走着走着就散了。”，配图是下雨的车窗。
 {"subtext":"某个人，你最好看到这条","tag":"发给谁看的","text":"凌晨一点四十七，雨天车窗，再配一句不点名的“有些人”，这条朋友圈的收件人只有一个，其他人都是抄送。真散了的人不会写成文案，还在等回音的才会。建议直接私聊，省得一百多个好友陪着猜谜，还得假装没看懂。","score":{"label":"暗示浓度","value":5}}
 
@@ -586,6 +586,7 @@ function parseResult(text) {
   };
 }
 
+const BANNED_ZH = /不是[^，。？！]{0,14}[，,]?\s*(而)?是|这不叫|与其说|仿佛|堪称|可谓|说白了|表面上|值得一提/;
 async function generate(mode) {
   if (state.busy || !state.imageDataUrl) return;
   state.busy = true; state.editing = false;
@@ -602,7 +603,10 @@ async function generate(mode) {
     } else if (mode === "regen" && state.readings[0]) {
       extra = `角度可以不变（上一次是“${state.readings[0].tag}”），但请换一种写法重新写。`;
     }
-    const result = await callAI(extra);
+    let result = await callAI(extra);
+    // 中文解读里如果还冒出禁用的 AI 腔句式，自动重写一次
+    const bad = LANG === "zh" && (result.readings[0].subtext + result.readings[0].text).match(BANNED_ZH);
+    if (bad) { try { result = await callAI(extra + `上一版用了禁用的句式“${bad[0]}”，请保持同样的犀利程度重写，subtext 和 text 都不要出现“不是……是……”“仿佛”这类句式。`); } catch (e) {} }
     state.mood = result.mood; state.stars = result.stars; state.label = result.label;
     state.tr = { [LANG]: { subtext: result.readings[0].subtext, tag: result.readings[0].tag, text: result.readings[0].text, label: result.label } };
     if (!state.aiMasks.length && result.mask.length) { state.aiMasks = result.mask; await refreshMask(); }
@@ -736,12 +740,14 @@ setFonts();
 let cardStyle = localStorage.getItem("roast_card_style") || "minimal";
 
 function loadImg(src) { return new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = src; }); }
-function drawCover(ctx, img, x, y, w, h) {
-  const sr = w / h, ir = img.width / img.height;
-  let sx = 0, sy = 0, sw = img.width, sh = img.height;
-  if (ir > sr) { sw = img.height * sr; sx = (img.width - sw) / 2; } else { sh = img.width / sr; sy = 0; /* 截图从顶部开始裁，保住文案 */ }
-  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+// 卡片里的截图必须完整显示（不裁切），这样看卡片的人知道原帖发了什么。放不下的部分用底色补齐。
+function drawCover(ctx, img, x, y, w, h, bg = "#f3eee6") {
+  const k = Math.min(w / img.width, h / img.height), dw = img.width * k, dh = img.height * k;
+  ctx.fillStyle = bg; ctx.fillRect(x, y, w, h);
+  ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
 }
+// 截图通常是竖长条，照片区最高放到宽度的 2.2 倍
+const photoHeight = (img, w) => Math.min(Math.round(w * img.height / img.width), Math.round(w * 2.2));
 function rng(seed) { let s = seed % 2147483647 || 7; return () => (s = s * 16807 % 2147483647) / 2147483647; }
 function dateStr() { const d = new Date(); return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`; }
 function textBlock(ctx, text, font, width) { ctx.font = font; return wrapLines(ctx, text, width); }
@@ -782,7 +788,7 @@ async function makeCard(style = cardStyle) {
   let ctx;
 
   if (style === "illustration") {
-    const pad = 96, pw = W - pad * 2, ph = Math.min(Math.round(pw * img.height / img.width), Math.round(pw * 1.15));
+    const pad = 96, pw = W - pad * 2, ph = photoHeight(img, pw);
     const font = `46px ${HAND}`, lines = textBlock(m, cardText(r), font, pw - 20), lh = 80;
     const H = 150 + ph + 150 + lines.length * lh + 300;
     c.height = H; ctx = c.getContext("2d");
@@ -835,7 +841,7 @@ async function makeCard(style = cardStyle) {
 
   if (style === "polaroid") {
     // 整张图就是拍立得本身，不要外面的米色桌面
-    const outer = 0, inner = 60, cw = W, pw = cw - inner * 2, ph = pw;
+    const outer = 0, inner = 60, cw = W, pw = cw - inner * 2, ph = photoHeight(img, pw);
     const font = `44px ${HAND}`, lines = textBlock(m, cardText(r), font, pw), lh = 74;
     const cardH = inner + ph + 60 + lines.length * lh + 110;
     const H = cardH;
@@ -852,18 +858,17 @@ async function makeCard(style = cardStyle) {
   }
 
   if (style === "night") {
-    const pad = 80, ph = Math.min(Math.round(W * img.height / img.width), Math.round(W * 1.2));
+    const pad = 80, ph = photoHeight(img, W);
     const font = `42px ${SANS}`, lines = textBlock(m, cardText(r), font, W - pad * 2), lh = 76;
-    const H = ph + 40 + lines.length * lh + 200;
+    const top = 60, py = top + ph; // 截图完整放在上方，不再盖渐变，避免挡住原帖底部的文案
+    const H = py + 170 + lines.length * lh + 200;
     c.height = H; ctx = c.getContext("2d");
     ctx.fillStyle = "#14151b"; ctx.fillRect(0, 0, W, H);
-    drawCover(ctx, img, 0, 0, W, ph);
-    const g = ctx.createLinearGradient(0, ph * .45, 0, ph); g.addColorStop(0, "rgba(20,21,27,0)"); g.addColorStop(1, "rgba(20,21,27,1)");
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, ph);
-    ctx.fillStyle = "#f3e6d4"; ctx.font = `600 76px ${SERIF}`; ctx.textBaseline = "alphabetic";
-    ctx.fillText(mood || r.tag, pad, ph - 40);
-    ctx.fillStyle = "#c9a27e"; ctx.font = `30px ${SANS}`; ctx.fillText(r.tag, pad, ph + 10);
-    let y = ph + 60;
+    drawCover(ctx, img, 0, top, W, ph, "#14151b");
+    ctx.fillStyle = "#f3e6d4"; ctx.font = `600 64px ${SERIF}`; ctx.textBaseline = "alphabetic";
+    ctx.fillText(mood || r.tag, pad, py + 100);
+    ctx.fillStyle = "#c9a27e"; ctx.font = `30px ${SANS}`; ctx.fillText(r.tag, pad, py + 150);
+    let y = py + 200;
     ctx.fillStyle = "#e6e0d8"; ctx.font = font; ctx.textBaseline = "top";
     lines.forEach(l => { ctx.fillText(l, pad, y); y += lh; });
     ctx.fillStyle = "#3a3b44"; ctx.fillRect(pad, y + 40, W - pad * 2, 2);
@@ -874,7 +879,7 @@ async function makeCard(style = cardStyle) {
 
   // 简约（默认）
   const pad = 72, photoW = W - pad * 2;
-  const photoH = Math.min(Math.round(photoW * img.height / img.width), Math.round(photoW * 1.25));
+  const photoH = photoHeight(img, photoW);
   const lines = textBlock(m, cardText(r), `44px ${SERIF}`, photoW), lineH = 76;
   const H = pad + photoH + 64 + 50 + 30 + lines.length * lineH + 60 + 60 + pad;
   c.height = H; ctx = c.getContext("2d");
