@@ -81,6 +81,9 @@
   .sheet { background: var(--bg); width: 100%; max-width: 480px; border-radius: 22px 22px 0 0; padding: 20px 18px calc(24px + env(safe-area-inset-bottom)); max-height: 92vh; overflow-y: auto; }
   .sheet h3 { margin: 0 0 12px; font-size: 17px; }
   .sheet img.preview { width: 100%; border-radius: 12px; display: block; box-shadow: 0 6px 24px rgba(0,0,0,.12); -webkit-touch-callout: default; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; margin: 0 0 12px; padding-bottom: 2px; }
+  .chip { flex: none; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 0 16px; height: 40px; font-size: 15px; cursor: pointer; }
+  .chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
   .sheet .hint { text-align: center; color: var(--sub); font-size: 13px; margin: 10px 0 14px; }
   label.f { display: block; font-size: 13px; color: var(--sub); margin: 10px 0 4px; }
   input.f { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: inherit; font-size: 14px; background: #fff; }
@@ -157,6 +160,7 @@
 <div class="sheet-mask" id="cardSheet">
   <div class="sheet">
     <h3>你的卡片</h3>
+    <div class="chips" id="styleChips"></div>
     <img class="preview" id="cardPreview" alt="图文卡片">
     <div class="hint" id="cardHint">长按图片，保存到相册或发送给朋友</div>
     <div class="row">
@@ -452,57 +456,174 @@ function wrapLines(ctx, text, maxWidth) {
   });
   return lines;
 }
-function makeCard() {
-  return new Promise(resolve => {
-    const r = state.readings[state.selected];
-    const img = new Image();
-    img.onload = () => {
-      const W = 1080, pad = 72;
-      const font = '-apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
-      const photoW = W - pad * 2;
-      const photoH = Math.min(Math.round(photoW * img.height / img.width), Math.round(photoW * 1.25));
-      const measure = document.createElement("canvas").getContext("2d");
-      measure.font = `44px ${font}`;
-      const lines = wrapLines(measure, r.text, photoW);
-      const lineH = 76;
-      const H = pad + photoH + 64 + 50 + 30 + lines.length * lineH + 60 + 60 + pad;
+/* ========== 卡片风格 ========== */
+const CARD_STYLES = [
+  { id: "minimal", name: "简约" },
+  { id: "illustration", name: "插画" },
+  { id: "polaroid", name: "拍立得" },
+  { id: "night", name: "夜色" },
+];
+const SANS = '-apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
+const HAND = '"Kaiti SC", "STKaiti", "KaiTi", "BiauKai", "Noto Serif CJK SC", serif';
+const SERIF = '"Songti SC", "STSong", "SimSun", "Noto Serif CJK SC", serif';
+let cardStyle = localStorage.getItem("moment_card_style") || "minimal";
 
-      const c = document.createElement("canvas"); c.width = W; c.height = H;
-      const ctx = c.getContext("2d");
-      ctx.fillStyle = "#fffdf9"; ctx.fillRect(0, 0, W, H);
-
-      // 照片（居中裁切）
-      const sr = photoW / photoH, ir = img.width / img.height;
-      let sx = 0, sy = 0, sw = img.width, sh = img.height;
-      if (ir > sr) { sw = img.height * sr; sx = (img.width - sw) / 2; } else { sh = img.width / sr; sy = (img.height - sh) / 2; }
-      ctx.save();
-      roundRect(ctx, pad, pad, photoW, photoH, 28); ctx.clip();
-      ctx.drawImage(img, sx, sy, sw, sh, pad, pad, photoW, photoH);
-      ctx.restore();
-
-      let y = pad + photoH + 64;
-      // 标签
-      ctx.font = `30px ${font}`;
-      const tag = r.tag + (state.mood ? "  ·  " + state.mood : "");
-      const tw = ctx.measureText(tag).width + 40;
-      ctx.fillStyle = "#f3e2d8"; roundRect(ctx, pad, y - 6, tw, 50, 25); ctx.fill();
-      ctx.fillStyle = "#c0714f"; ctx.textBaseline = "middle"; ctx.fillText(tag, pad + 20, y + 19);
-      y += 50 + 30;
-      // 正文
-      ctx.fillStyle = "#2b2622"; ctx.font = `44px ${font}`; ctx.textBaseline = "top";
-      lines.forEach(l => { ctx.fillText(l, pad, y + 14); y += lineH; });
-      y += 60;
-      // 底部
-      ctx.fillStyle = "#e7dfd4"; ctx.fillRect(pad, y, photoW, 2);
-      ctx.fillStyle = "#8a8077"; ctx.font = `28px ${font}`; ctx.textBaseline = "top";
-      const d = new Date();
-      ctx.fillText(`${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`, pad, y + 24);
-      ctx.textAlign = "right"; ctx.fillText("Moment · 陪你看看这一刻", W - pad, y + 24);
-      resolve(c);
-    };
-    img.src = state.imageDataUrl;
-  });
+function loadImg(src) { return new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = src; }); }
+function drawCover(ctx, img, x, y, w, h) {
+  const sr = w / h, ir = img.width / img.height;
+  let sx = 0, sy = 0, sw = img.width, sh = img.height;
+  if (ir > sr) { sw = img.height * sr; sx = (img.width - sw) / 2; } else { sh = img.width / sr; sy = (img.height - sh) / 2; }
+  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
 }
+function rng(seed) { let s = seed % 2147483647 || 7; return () => (s = s * 16807 % 2147483647) / 2147483647; }
+function dateStr() { const d = new Date(); return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`; }
+function textBlock(ctx, text, font, width) { ctx.font = font; return wrapLines(ctx, text, width); }
+
+/* 插画风用到的手绘元素 */
+function wobblyRect(ctx, x, y, w, h, rand, amp = 4) {
+  const pts = [], step = 40;
+  const edge = (x1, y1, x2, y2) => { const n = Math.max(2, Math.round(Math.hypot(x2 - x1, y2 - y1) / step));
+    for (let i = 0; i < n; i++) pts.push([x1 + (x2 - x1) * i / n + (rand() - .5) * amp, y1 + (y2 - y1) * i / n + (rand() - .5) * amp]); };
+  edge(x, y, x + w, y); edge(x + w, y, x + w, y + h); edge(x + w, y + h, x, y + h); edge(x, y + h, x, y);
+  ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i <= pts.length; i++) { const p = pts[i % pts.length], q = pts[(i - 1) % pts.length]; ctx.quadraticCurveTo(q[0], q[1], (p[0] + q[0]) / 2, (p[1] + q[1]) / 2); }
+  ctx.closePath();
+}
+function doodleStar(ctx, x, y, r) { ctx.beginPath(); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } ctx.stroke(); }
+function doodleHeart(ctx, x, y, s) {
+  ctx.beginPath(); ctx.moveTo(x, y + s * .35);
+  ctx.bezierCurveTo(x - s, y - s * .35, x - s * .45, y - s, x, y - s * .45);
+  ctx.bezierCurveTo(x + s * .45, y - s, x + s, y - s * .35, x, y + s * .35); ctx.fill();
+}
+function doodleSun(ctx, x, y, r) {
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  for (let i = 0; i < 9; i++) { const a = i * Math.PI * 2 / 9; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r * 1.35, y + Math.sin(a) * r * 1.35); ctx.lineTo(x + Math.cos(a) * r * 1.8, y + Math.sin(a) * r * 1.8); ctx.stroke(); }
+}
+function doodleSprig(ctx, x, y, len, rand) {
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + len * .4, y - len * .25, x + len, y - len * .1); ctx.stroke();
+  for (let i = 1; i < 5; i++) { const t = i / 5, px = x + len * t, py = y - len * .2 * Math.sin(t * Math.PI) - len * .05 * t;
+    for (const side of [-1, 1]) { ctx.beginPath(); ctx.ellipse(px, py + side * 14, 16, 7, side * -0.6 + (rand() - .5) * .3, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); } }
+}
+function wavyLine(ctx, x, y, w) { ctx.beginPath(); ctx.moveTo(x, y); for (let i = 0; i <= w; i += 6) ctx.lineTo(x + i, y + Math.sin(i / 14) * 5); ctx.stroke(); }
+
+async function makeCard(style = cardStyle) {
+  const r = state.readings[state.selected];
+  const img = await loadImg(state.imageDataUrl);
+  const W = 1080, mood = state.mood || "";
+  const m = document.createElement("canvas").getContext("2d");
+  const c = document.createElement("canvas"); c.width = W;
+  let ctx;
+
+  if (style === "illustration") {
+    const pad = 96, pw = W - pad * 2, ph = Math.min(Math.round(pw * img.height / img.width), Math.round(pw * 1.15));
+    const font = `46px ${HAND}`, lines = textBlock(m, r.text, font, pw - 20), lh = 80;
+    const H = 150 + ph + 150 + lines.length * lh + 300;
+    c.height = H; ctx = c.getContext("2d");
+    const rand = rng(r.text.length * 131 + ph);
+    // 纸张底色和颗粒
+    ctx.fillStyle = "#fbf1df"; ctx.fillRect(0, 0, W, H);
+    for (let i = 0; i < 2600; i++) { ctx.fillStyle = `rgba(120,90,60,${rand() * .07})`; ctx.fillRect(rand() * W, rand() * H, 2, 2); }
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    // 照片：轻微倾斜 + 手绘边框 + 胶带
+    const px = pad, py = 150;
+    ctx.save(); ctx.translate(W / 2, py + ph / 2); ctx.rotate(-0.018); ctx.translate(-W / 2, -(py + ph / 2));
+    ctx.fillStyle = "#fffaf0"; wobblyRect(ctx, px - 22, py - 22, pw + 44, ph + 44, rand, 6); ctx.fill();
+    ctx.save(); wobblyRect(ctx, px, py, pw, ph, rand, 5); ctx.clip(); drawCover(ctx, img, px, py, pw, ph);
+    ctx.fillStyle = "rgba(255,236,200,.12)"; ctx.fillRect(px, py, pw, ph); ctx.restore();
+    ctx.strokeStyle = "#3b2f2a"; ctx.lineWidth = 5; wobblyRect(ctx, px - 22, py - 22, pw + 44, ph + 44, rand, 6); ctx.stroke();
+    ctx.lineWidth = 2.5; wobblyRect(ctx, px - 14, py - 14, pw + 28, ph + 28, rand, 8); ctx.stroke();
+    ctx.restore();
+    const tape = (x, y, a) => { ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = "rgba(240,170,130,.55)"; ctx.fillRect(-80, -22, 160, 44);
+      ctx.strokeStyle = "rgba(200,120,90,.5)"; ctx.lineWidth = 2; ctx.setLineDash([6, 6]); ctx.strokeRect(-80, -22, 160, 44); ctx.setLineDash([]); ctx.restore(); };
+    tape(px + 30, py - 18, -0.6); tape(px + pw - 30, py - 18, 0.55);
+    // 涂鸦
+    ctx.strokeStyle = "#3b2f2a"; ctx.lineWidth = 4; ctx.fillStyle = "#f6c75e";
+    doodleSun(ctx, W - 92, 92, 30);
+    ctx.lineWidth = 3.5; ctx.strokeStyle = "#c0714f";
+    doodleStar(ctx, 70, 110, 18); doodleStar(ctx, 140, 70, 11); doodleStar(ctx, W - 70, py + ph + 70, 14);
+    // 视角标签：手绘圈
+    let y = py + ph + 110;
+    ctx.font = `34px ${HAND}`; const tag = r.tag + (mood ? " · " + mood : ""), tw = ctx.measureText(tag).width;
+    ctx.fillStyle = "#f3d9c6"; ctx.beginPath(); ctx.ellipse(pad + tw / 2 + 10, y, tw / 2 + 40, 36, -0.03, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#3b2f2a"; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(pad + tw / 2 + 12, y + 2, tw / 2 + 44, 38, 0.02, 0.1, Math.PI * 2.05); ctx.stroke();
+    ctx.fillStyle = "#8a4b30"; ctx.textBaseline = "middle"; ctx.fillText(tag, pad + 10, y + 2);
+    y += 80;
+    // 正文
+    ctx.fillStyle = "#3b2f2a"; ctx.font = font; ctx.textBaseline = "top";
+    lines.forEach(l => { ctx.fillText(l, pad + 10, y); y += lh; });
+    // 底部：叶子、爱心、波浪线
+    y += 30;
+    ctx.strokeStyle = "#5c7a4f"; ctx.fillStyle = "#a9c49a"; ctx.lineWidth = 3; doodleSprig(ctx, pad, y + 40, 220, rand);
+    ctx.fillStyle = "#e07a6a"; doodleHeart(ctx, W - pad - 30, y + 30, 30);
+    ctx.strokeStyle = "#c9b59c"; ctx.lineWidth = 3; wavyLine(ctx, pad, y + 100, W - pad * 2);
+    ctx.fillStyle = "#8a7a6a"; ctx.font = `28px ${HAND}`; ctx.textBaseline = "top";
+    ctx.fillText(dateStr(), pad, y + 122); ctx.textAlign = "right"; ctx.fillText("Moment · 陪你看看这一刻", W - pad, y + 122);
+    return c;
+  }
+
+  if (style === "polaroid") {
+    const outer = 70, inner = 50, cw = W - outer * 2, pw = cw - inner * 2, ph = pw;
+    const font = `44px ${HAND}`, lines = textBlock(m, r.text, font, pw), lh = 74;
+    const cardH = inner + ph + 60 + lines.length * lh + 110;
+    const H = outer * 2 + cardH + 20;
+    c.height = H; ctx = c.getContext("2d");
+    ctx.fillStyle = "#e6e0d6"; ctx.fillRect(0, 0, W, H);
+    ctx.save(); ctx.shadowColor = "rgba(0,0,0,.18)"; ctx.shadowBlur = 40; ctx.shadowOffsetY = 14;
+    ctx.fillStyle = "#fdfcf9"; ctx.fillRect(outer, outer, cw, cardH); ctx.restore();
+    drawCover(ctx, img, outer + inner, outer + inner, pw, ph);
+    let y = outer + inner + ph + 60;
+    ctx.fillStyle = "#2f2b28"; ctx.font = font; ctx.textBaseline = "top";
+    lines.forEach(l => { ctx.fillText(l, outer + inner, y); y += lh; });
+    ctx.fillStyle = "#9a918a"; ctx.font = `28px ${HAND}`;
+    ctx.fillText((mood ? mood + "  " : "") + dateStr(), outer + inner, y + 24);
+    ctx.textAlign = "right"; ctx.fillText("Moment", outer + cw - inner, y + 24);
+    return c;
+  }
+
+  if (style === "night") {
+    const pad = 80, ph = Math.min(Math.round(W * img.height / img.width), Math.round(W * 1.2));
+    const font = `42px ${SANS}`, lines = textBlock(m, r.text, font, W - pad * 2), lh = 76;
+    const H = ph + 40 + lines.length * lh + 200;
+    c.height = H; ctx = c.getContext("2d");
+    ctx.fillStyle = "#14151b"; ctx.fillRect(0, 0, W, H);
+    drawCover(ctx, img, 0, 0, W, ph);
+    const g = ctx.createLinearGradient(0, ph * .45, 0, ph); g.addColorStop(0, "rgba(20,21,27,0)"); g.addColorStop(1, "rgba(20,21,27,1)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, ph);
+    ctx.fillStyle = "#f3e6d4"; ctx.font = `600 76px ${SERIF}`; ctx.textBaseline = "alphabetic";
+    ctx.fillText(mood || r.tag, pad, ph - 40);
+    ctx.fillStyle = "#c9a27e"; ctx.font = `30px ${SANS}`; ctx.fillText(r.tag, pad, ph + 10);
+    let y = ph + 60;
+    ctx.fillStyle = "#e6e0d8"; ctx.font = font; ctx.textBaseline = "top";
+    lines.forEach(l => { ctx.fillText(l, pad, y); y += lh; });
+    ctx.fillStyle = "#3a3b44"; ctx.fillRect(pad, y + 40, W - pad * 2, 2);
+    ctx.fillStyle = "#8a8580"; ctx.font = `28px ${SANS}`;
+    ctx.fillText(dateStr(), pad, y + 66); ctx.textAlign = "right"; ctx.fillText("Moment · 陪你看看这一刻", W - pad, y + 66);
+    return c;
+  }
+
+  // 简约（默认）
+  const pad = 72, photoW = W - pad * 2;
+  const photoH = Math.min(Math.round(photoW * img.height / img.width), Math.round(photoW * 1.25));
+  const lines = textBlock(m, r.text, `44px ${SANS}`, photoW), lineH = 76;
+  const H = pad + photoH + 64 + 50 + 30 + lines.length * lineH + 60 + 60 + pad;
+  c.height = H; ctx = c.getContext("2d");
+  ctx.fillStyle = "#fffdf9"; ctx.fillRect(0, 0, W, H);
+  ctx.save(); roundRect(ctx, pad, pad, photoW, photoH, 28); ctx.clip(); drawCover(ctx, img, pad, pad, photoW, photoH); ctx.restore();
+  let y = pad + photoH + 64;
+  ctx.font = `30px ${SANS}`;
+  const tag = r.tag + (mood ? "  ·  " + mood : ""), tw = ctx.measureText(tag).width + 40;
+  ctx.fillStyle = "#f3e2d8"; roundRect(ctx, pad, y - 6, tw, 50, 25); ctx.fill();
+  ctx.fillStyle = "#c0714f"; ctx.textBaseline = "middle"; ctx.fillText(tag, pad + 20, y + 19);
+  y += 80;
+  ctx.fillStyle = "#2b2622"; ctx.font = `44px ${SANS}`; ctx.textBaseline = "top";
+  lines.forEach(l => { ctx.fillText(l, pad, y + 14); y += lineH; });
+  y += 60;
+  ctx.fillStyle = "#e7dfd4"; ctx.fillRect(pad, y, photoW, 2);
+  ctx.fillStyle = "#8a8077"; ctx.font = `28px ${SANS}`;
+  ctx.fillText(dateStr(), pad, y + 24); ctx.textAlign = "right"; ctx.fillText("Moment · 陪你看看这一刻", W - pad, y + 24);
+  return c;
+}
+
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath(); ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
@@ -510,12 +631,18 @@ function roundRect(ctx, x, y, w, h, r) {
 }
 
 let currentCardBlob = null;
+function renderStyleChips() {
+  $("styleChips").innerHTML = CARD_STYLES.map(x => `<button class="chip${x.id === cardStyle ? " on" : ""}" data-style="${x.id}" aria-pressed="${x.id === cardStyle}">${x.name}</button>`).join("");
+}
+async function renderCardPreview() {
+  renderStyleChips();
+  const canvas = await makeCard(cardStyle);
+  $("cardPreview").src = canvas.toDataURL("image/jpeg", 0.92);
+  canvas.toBlob(b => { currentCardBlob = b; }, "image/jpeg", 0.92);
+}
 async function openCard() {
   commitEdit(); state.editing = false; render();
-  const canvas = await makeCard();
-  const url = canvas.toDataURL("image/jpeg", 0.92);
-  $("cardPreview").src = url;
-  canvas.toBlob(b => { currentCardBlob = b; }, "image/jpeg", 0.92);
+  await renderCardPreview();
   const inWeChat = /MicroMessenger/i.test(navigator.userAgent);
   $("cardHint").textContent = inWeChat ? "在微信里请长按图片，选择“保存图片”或“发送给朋友”" : "长按图片可以保存到相册，或点下方按钮";
   $("btnCardDownload").classList.toggle("hidden", inWeChat);
@@ -609,6 +736,11 @@ $("btnCard").onclick = openCard;
 $("btnKeep").onclick = keepForMe;
 $("btnJournal").onclick = () => { renderJournal(); renderLikesSummary(); show("viewJournal"); };
 $("btnBackHome").onclick = () => show(state.imageDataUrl && state.readings.length ? "viewResult" : "viewHome");
+$("styleChips").onclick = e => {
+  const id = e.target.dataset?.style; if (!id || id === cardStyle) return;
+  cardStyle = id; try { localStorage.setItem("moment_card_style", id); } catch (er) {}
+  track("style_" + id); renderCardPreview();
+};
 $("btnCardClose").onclick = () => $("cardSheet").classList.remove("show");
 $("btnCardDownload").onclick = () => {
   const a = document.createElement("a"); a.href = $("cardPreview").src; a.download = `moment-${Date.now()}.jpg`;
