@@ -13,4 +13,4 @@
 
 ## 毒舌版已拆出去
 
-毒舌版（网页版 + 微信小程序）已于 2026-12-19 搬到独立仓库 [dushe-pengyouquan（毒舌朋友圈）](https://github.com/supergiantcookies-commits/dushe-pengyouquan)，新网址 https://supergiantcookies-commits.github.io/dushe-pengyouquan/ 。这里的 `roast/index.html` 只留一个跳转页，老链接还能用。两边仍共用同一个阿里云中转函数（`proxy/aliyun-fc-index.mjs`），改中转时两个仓库的副本一起改。
+毒舌版（网页版 + 微信小程序）已于 2026-12-19 搬到独立仓库 [Moment_Dushe-version（毒舌朋友圈）](https://github.com/supergiantcookies-commits/Moment_Dushe-version)，新网址 https://supergiantcookies-commits.github.io/Moment_Dushe-version/ 。这里的 `roast/index.html` 只留一个跳转页，老链接还能用。两边仍共用同一个阿里云中转函数（`proxy/aliyun-fc-index.mjs`），改中转时两个仓库的副本一起改。
